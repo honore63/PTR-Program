@@ -622,6 +622,8 @@ export function A4DocumentUploader({
   description = "Upload certificates, identification documents, CVs, or official supporting evidence (JPG, PNG, PDF, DOCX, TXT · max 8 MB each).",
   formType,
   fieldName = "supporting_document",
+  allowVideo = false,
+  maxMb = 8,
   attachments,
   onChange,
 }: {
@@ -630,6 +632,8 @@ export function A4DocumentUploader({
   description?: string;
   formType: string;
   fieldName?: string;
+  allowVideo?: boolean;
+  maxMb?: number;
   attachments: A4Attachment[];
   onChange: (next: A4Attachment[]) => void;
 }) {
@@ -637,6 +641,9 @@ export function A4DocumentUploader({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [previewItem, setPreviewItem] = useState<A4Attachment | null>(null);
+  const acceptStr = allowVideo
+    ? ".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.txt,.mp4,.webm,.mov"
+    : ".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.txt";
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -644,7 +651,7 @@ export function A4DocumentUploader({
     const added: A4Attachment[] = [];
     try {
       for (const file of Array.from(files)) {
-        const errMsg = validateA4UploadFile(file, { maxMb: 8 });
+        const errMsg = validateA4UploadFile(file, { allowVideo, maxMb });
         if (errMsg) {
           toast.error(`${file.name}: ${errMsg}`);
           continue;
@@ -665,7 +672,7 @@ export function A4DocumentUploader({
 
   const handleReplace = async (index: number, file?: File) => {
     if (!file) return;
-    const errMsg = validateA4UploadFile(file, { maxMb: 8 });
+    const errMsg = validateA4UploadFile(file, { allowVideo, maxMb });
     if (errMsg) {
       toast.error(errMsg);
       return;
@@ -700,7 +707,7 @@ export function A4DocumentUploader({
               ref={inputRef}
               type="file"
               multiple
-              accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.txt"
+              accept={acceptStr}
               onChange={(e) => {
                 void handleFiles(e.target.files);
                 e.target.value = "";
@@ -767,7 +774,7 @@ export function A4DocumentUploader({
                         <Replace className="size-3.5" />
                         <input
                           type="file"
-                          accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.txt"
+                          accept={acceptStr}
                           className="hidden"
                           onChange={(e) => {
                             void handleReplace(idx, e.target.files?.[0]);

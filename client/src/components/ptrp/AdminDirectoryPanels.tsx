@@ -2000,23 +2000,43 @@ export function TeamManager({
           },
         ]}
       >
-        <A4Section number={1} title="Personal & Institutional Particulars">
+        <A4Section number={1} title={role === "coordinator" ? "Coordinator Details, Team & Area" : "Personal & Institutional Particulars"}>
           <A4FieldGrid columns={2}>
-            <A4Input label="Full Name" required value={form.fullName} onChange={(v) => setForm({ ...form, fullName: v })} placeholder="Full name" />
-            <A4Input label="Position / Title" value={form.position} onChange={(v) => setForm({ ...form, position: v })} placeholder={role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor"} />
-            <A4Select
-              label="Organization / TTC"
-              value={form.organization}
-              onChange={(v) => setForm({ ...form, organization: v })}
-              options={organizations.map((org) => ({ value: org, label: org }))}
+            <A4Input
+              label={role === "coordinator" ? "Names of the Coordinator" : "Full Name"}
+              required
+              value={form.fullName}
+              onChange={(v) => setForm({ ...form, fullName: v })}
+              placeholder={role === "coordinator" ? "Enter coordinator full name(s)" : "Full name"}
             />
-            <A4Input label="District" value={form.district} onChange={(v) => setForm({ ...form, district: v })} placeholder="e.g. Gicumbi, Gisagara" />
+            <A4Input label="Position / Title" value={form.position} onChange={(v) => setForm({ ...form, position: v })} placeholder={role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor"} />
+            {role === "coordinator" ? (
+              <A4Input
+                label="Coordination Team"
+                value={form.organization}
+                onChange={(v) => setForm({ ...form, organization: v })}
+                placeholder="e.g. PTRP Secretariat, TTC Save Team, TTC Byumba Team"
+              />
+            ) : (
+              <A4Select
+                label="Organization / TTC"
+                value={form.organization}
+                onChange={(v) => setForm({ ...form, organization: v })}
+                options={organizations.map((org) => ({ value: org, label: org }))}
+              />
+            )}
+            <A4Input
+              label={role === "coordinator" ? "Coordination Area / District" : "District"}
+              value={form.district}
+              onChange={(v) => setForm({ ...form, district: v })}
+              placeholder={role === "coordinator" ? "e.g. Gicumbi, Gisagara, National" : "e.g. Gicumbi, Gisagara"}
+            />
             <A4Input label="Assigned Model School" value={form.schoolName} onChange={(v) => setForm({ ...form, schoolName: v })} placeholder="Optional model school name" />
             <A4Input label="Appointment Period" value={form.appointmentPeriod} onChange={(v) => setForm({ ...form, appointmentPeriod: v })} placeholder="e.g. 2023 – Present" />
-            <A4Input label="Email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="name@domain.rw" />
-            <A4Input label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+250 7XX XXX XXX" />
+            <A4Input label="Email Address" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="name@domain.rw" />
+            <A4Input label="Phone Number" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+250 7XX XXX XXX" />
             <MediaUploadField
-              label="Profile Photo URL"
+              label={role === "coordinator" ? "Coordinator Image" : "Profile Photo URL"}
               value={form.photoUrl}
               onChange={(v) => setForm({ ...form, photoUrl: v })}
               placeholder="/uploads/… or Image URL"
@@ -2026,7 +2046,7 @@ export function TeamManager({
             <div className="sm:col-span-2 flex flex-wrap items-center gap-4">
               <label className="no-print upload-drop flex-1">
                 <UploadCloud className="size-6 text-[#0284c7]" />
-                <strong>{uploadingPhoto ? "Uploading photo…" : "Upload profile photo"}</strong>
+                <strong>{uploadingPhoto ? "Uploading image…" : role === "coordinator" ? "Upload coordinator image" : "Upload profile photo"}</strong>
                 <small>JPG, PNG, GIF or WebP · Up to 10 MB</small>
                 <input
                   ref={photoInputRef}

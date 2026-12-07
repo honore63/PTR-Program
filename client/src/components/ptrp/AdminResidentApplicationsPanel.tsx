@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   UserPlus,
   X,
@@ -34,6 +35,7 @@ import { MediaUploadField } from "@/components/ptrp/MediaUploadField";
 import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
 import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
 import { PublicImage } from "@/components/ptrp/PublicImage";
+import { fileToBase64Payload } from "@/components/ptrp/a4/a4Helpers";
 
 type ResidentApp = {
   id: number;
@@ -105,6 +107,7 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
   const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkableProfileRef | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [uploadingDocKind, setUploadingDocKind] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [page, setPage] = useState(1);
   const pageSize = 12;
@@ -129,6 +132,8 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
     status: "published",
     isFeatured: false,
     isAlumni: false,
+    supportingDocs: [] as Array<{ title: string; url: string; mimeType?: string }>,
+    videoUrl: "",
   });
 
   const openResidentForm = (row?: ResidentApp) => {
@@ -154,6 +159,14 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
         status: row.status || "approved",
         isFeatured: Boolean(Number(row.isFeatured)),
         isAlumni: Boolean(Number(row.isAlumni)),
+        supportingDocs: Array.isArray(row.supportingDocs)
+          ? row.supportingDocs.map((d) => ({
+              title: d.title || "Supporting document",
+              url: d.url,
+              mimeType: d.mimeType,
+            }))
+          : [],
+        videoUrl: "",
       });
     } else {
       setResidentForm({
@@ -177,6 +190,8 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
         status: "published",
         isFeatured: false,
         isAlumni: false,
+        supportingDocs: [],
+        videoUrl: "",
       });
     }
     setEditModalOpen(true);
@@ -203,12 +218,54 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
     if (selectedId) qc.invalidateQueries({ queryKey: queryKeys.adminResidentApplication(selectedId) });
   };
 
-  const saveResidentMut = useMutation({
-    mutationFn: (payload: typeof residentForm) =>
-      apiRequest("admin/resident-teachers", {
+  const handleOptionalDocUpload = async (kind: "CV" | "Degree" | "Video", file?: File) => {
+    if (!file) return;
+    if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      toast.error("File must be between 1 byte and 10 MB.");
+      return;
+    }
+    setUploadingDocKind(kind);
+    try {
+      const payload = await fileToBase64Payload(file);
+      const uploaded = await apiRequest<{ url: string; mimeType?: string }>("admin/media/upload", {
         method: "POST",
-        body: { ...payload, id: payload.id || undefined },
-      }),
+        body: {
+          filename: payload.filename,
+          mimeType: payload.mimeType,
+          size: payload.size,
+          base64: payload.base64,
+          folder: "resident-docs",
+          title: `${kind}: ${payload.filename}`,
+        },
+      });
+      setResidentForm((prev) => ({
+        ...prev,
+        supportingDocs: [
+          ...prev.supportingDocs,
+          { title: `${kind}: ${payload.filename}`, url: uploaded.url, mimeType: payload.mimeType },
+        ],
+      }));
+      toast.success(`${kind} uploaded (${payload.filename}).`);
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to upload ${kind}.`);
+    } finally {
+      setUploadingDocKind(null);
+    }
+  };
+
+  const saveResidentMut = useMutation({
+    mutationFn: (payload: typeof residentForm) => {
+      const mergedDocs = [
+        ...payload.supportingDocs,
+        ...(payload.videoUrl.trim()
+          ? [{ title: "Teaching Demonstration Video (Link)", url: payload.videoUrl.trim(), mimeType: "video/url" }]
+          : []),
+      ];
+      return apiRequest("admin/resident-teachers", {
+        method: "POST",
+        body: { ...payload, supportingDocs: mergedDocs, id: payload.id || undefined },
+      });
+    },
     onSuccess: () => {
       invalidate();
       setEditModalOpen(false);
@@ -797,7 +854,7 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
                   <input required type="email" value={residentForm.email} onChange={(e) => setResidentForm({ ...residentForm, email: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
-                  Telephone
+                  Telephone / Phone Number
                   <input value={residentForm.phone} onChange={(e) => setResidentForm({ ...residentForm, phone: e.target.value })} placeholder="+250 7XX XXX XXX" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
@@ -809,16 +866,19 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
                   </select>
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
-                  Assigned Model School
-                  <select value={residentForm.modelSchool} onChange={(e) => setResidentForm({ ...residentForm, modelSchool: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
-                    <option value="">Select model school…</option>
+                  School Where Studying / Teaching
+                  <input
+                    list="resident-school-options"
+                    value={residentForm.modelSchool}
+                    onChange={(e) => setResidentForm({ ...residentForm, modelSchool: e.target.value })}
+                    placeholder="Type or choose school name..."
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <datalist id="resident-school-options">
                     {schoolList.map((s: any) => (
                       <option key={s.id} value={s.name}>{s.name} ({s.district})</option>
                     ))}
-                    {residentForm.modelSchool && !schoolList.some((s: any) => s.name === residentForm.modelSchool) && (
-                      <option value={residentForm.modelSchool}>{residentForm.modelSchool}</option>
-                    )}
-                  </select>
+                  </datalist>
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
                   District
@@ -877,6 +937,68 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
                 Biography &amp; Professional Summary
                 <textarea rows={3} value={residentForm.bio} onChange={(e) => setResidentForm({ ...residentForm, bio: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               </label>
+
+              <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-700">CV, Degree &amp; Teaching Videos (Optional)</p>
+                    <p className="text-[11px] text-slate-500">
+                      Optional — upload a CV, academic degree/certificate, or teaching video (MP4/WebM/PDF/DOCX, max 10 MB).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
+                      {uploadingDocKind === "CV" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5 text-[#0284c7]" />}
+                      <span>+ CV (Optional)</span>
+                      <input type="file" accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { void handleOptionalDocUpload("CV", e.target.files?.[0]); e.target.value = ""; }} />
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
+                      {uploadingDocKind === "Degree" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5 text-[#0284c7]" />}
+                      <span>+ Degree (Optional)</span>
+                      <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { void handleOptionalDocUpload("Degree", e.target.files?.[0]); e.target.value = ""; }} />
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
+                      {uploadingDocKind === "Video" ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5 text-[#0284c7]" />}
+                      <span>+ Video (Optional)</span>
+                      <input type="file" accept=".mp4,.webm,video/mp4,video/webm" className="hidden" onChange={(e) => { void handleOptionalDocUpload("Video", e.target.files?.[0]); e.target.value = ""; }} />
+                    </label>
+                  </div>
+                </div>
+                {residentForm.supportingDocs.length > 0 && (
+                  <div className="space-y-1.5">
+                    {residentForm.supportingDocs.map((doc, idx) => (
+                      <div key={`${doc.url}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs">
+                        <a href={resolveMediaUrl(doc.url) ?? doc.url} target="_blank" rel="noreferrer" className="truncate font-semibold text-[#0284c7] hover:underline">
+                          {doc.title}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResidentForm((prev) => ({
+                              ...prev,
+                              supportingDocs: prev.supportingDocs.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="rounded p-1 text-rose-400 hover:text-rose-600"
+                          title="Remove file"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <label className="block text-xs font-bold text-slate-700">
+                  Teaching Video Link (Optional)
+                  <input
+                    type="url"
+                    value={residentForm.videoUrl}
+                    onChange={(e) => setResidentForm({ ...residentForm, videoUrl: e.target.value })}
+                    placeholder="https://youtube.com/... or video link (optional)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
               <div className="flex flex-wrap gap-6 text-xs font-bold text-slate-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={residentForm.isFeatured} onChange={(e) => setResidentForm({ ...residentForm, isFeatured: e.target.checked })} className="size-4 accent-[#0098d9]" />

@@ -2,6 +2,7 @@ import { apiRequest, resolveMediaUrl } from "@/lib/api";
 import type { A4Attachment, A4FormStatus } from "./types";
 
 const IMAGE_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+const VIDEO_MIME_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const DOCUMENT_MIME_TYPES = [
   ...IMAGE_MIME_TYPES,
   "application/pdf",
@@ -23,16 +24,22 @@ export function generateClientReferenceNumber(prefix = "FRM"): string {
 
 export function validateA4UploadFile(
   file: File,
-  options: { imagesOnly?: boolean; maxMb?: number } = {},
+  options: { imagesOnly?: boolean; allowVideo?: boolean; maxMb?: number } = {},
 ): string | null {
   const maxMb = options.maxMb ?? 8;
   const maxBytes = maxMb * 1024 * 1024;
-  const allowed = options.imagesOnly ? IMAGE_MIME_TYPES : DOCUMENT_MIME_TYPES;
+  const allowed = options.imagesOnly
+    ? IMAGE_MIME_TYPES
+    : options.allowVideo
+      ? [...DOCUMENT_MIME_TYPES, ...VIDEO_MIME_TYPES]
+      : DOCUMENT_MIME_TYPES;
 
   if (!allowed.includes(file.type)) {
     return options.imagesOnly
       ? "Please select a JPG, PNG, WebP, or GIF image."
-      : "Unsupported file format. Upload JPG, PNG, WebP, PDF, DOCX, or TXT.";
+      : options.allowVideo
+        ? "Unsupported file format. Upload PDF, DOCX, JPG, PNG, MP4, or WebM."
+        : "Unsupported file format. Upload JPG, PNG, WebP, PDF, DOCX, or TXT.";
   }
   if (file.size <= 0) {
     return "The selected file appears to be empty.";

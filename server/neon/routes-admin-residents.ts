@@ -488,6 +488,22 @@ export function createAdminResidentsRouter(): Router {
       const isAlumni = data.isAlumni ? 1 : 0;
       const displayOrder = Number.isFinite(Number(data.displayOrder)) ? Math.round(Number(data.displayOrder)) : 0;
 
+      const rawDocs = Array.isArray(data.supportingDocs) ? data.supportingDocs : [];
+      const supportingDocs = rawDocs
+        .map((doc) => {
+          if (!doc || typeof doc !== "object") return null;
+          const d = doc as Record<string, unknown>;
+          const url = typeof d.url === "string" ? d.url.trim().slice(0, 700) : "";
+          if (!url) return null;
+          return {
+            title: typeof d.title === "string" && d.title.trim() ? d.title.trim().slice(0, 200) : "Supporting document",
+            url,
+            mimeType: typeof d.mimeType === "string" ? d.mimeType.trim().slice(0, 120) : undefined,
+          };
+        })
+        .filter((d): d is { title: string; url: string; mimeType: string | undefined } => Boolean(d));
+      const supportingDocsJson = JSON.stringify(supportingDocs);
+
       const values = [
         fullName,
         email,
@@ -513,6 +529,7 @@ export function createAdminResidentsRouter(): Router {
         isFeatured,
         isAlumni,
         displayOrder,
+        supportingDocsJson,
       ];
 
       let row: Record<string, unknown> | null = null;
@@ -524,10 +541,10 @@ export function createAdminResidentsRouter(): Router {
            SET "fullName"=$1, email=$2, phone=$3, gender=$4, district=$5, sector=$6, "modelSchool"=$7, "hostTtc"=$8,
                cohort=$9, "participationYear"=$10, "teachingExperience"=$11, qualifications=$12, position=$13,
                "bestPractice"=$14, "bestPracticeDescription"=$15, subjects=$16, skills=$17, contributions=$18, bio=$19,
-               "photoUrl"=$20, status=$21, "isFeatured"=$22, "isAlumni"=$23, "displayOrder"=$24,
+               "photoUrl"=$20, status=$21, "isFeatured"=$22, "isAlumni"=$23, "displayOrder"=$24, "supportingDocsJson"=$25,
                "publishedAt"=${rtPubUpdateExpr},
                "updatedAt"=NOW()
-           WHERE id=$25 RETURNING *`,
+           WHERE id=$26 RETURNING *`,
           [...values, id],
         );
       } else {
@@ -535,8 +552,8 @@ export function createAdminResidentsRouter(): Router {
         if (dup) throw new ApiError(409, "A registration with this email already exists.");
         row = await queryOne(
           `INSERT INTO resident_teachers
-           ("fullName", email, phone, gender, district, sector, "modelSchool", "hostTtc", cohort, "participationYear", "teachingExperience", qualifications, position, "bestPractice", "bestPracticeDescription", subjects, skills, contributions, bio, "photoUrl", status, "isFeatured", "isAlumni", "displayOrder", "publishedAt")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,${rtPubInsertExpr})
+           ("fullName", email, phone, gender, district, sector, "modelSchool", "hostTtc", cohort, "participationYear", "teachingExperience", qualifications, position, "bestPractice", "bestPracticeDescription", subjects, skills, contributions, bio, "photoUrl", status, "isFeatured", "isAlumni", "displayOrder", "supportingDocsJson", "publishedAt")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,${rtPubInsertExpr})
            RETURNING *`,
           values,
         );

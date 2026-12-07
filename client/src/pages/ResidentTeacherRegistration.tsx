@@ -64,6 +64,7 @@ function createInitialForm() {
     bio: "",
     photoUrl: "",
     photoPreviewUrl: "",
+    videoUrl: "",
     educationRows: [emptyEduRow()],
     experienceRows: [emptyExpRow()],
     signatureUrl: "",
@@ -179,6 +180,19 @@ export default function ResidentTeacherRegistration() {
     contributions: form.contributions.trim(),
     bio: form.bio.trim(),
     photoUrl: form.photoUrl,
+    videoUrl: form.videoUrl.trim() || undefined,
+    supportingDocs: [
+      ...attachments
+        .filter((a) => a.fieldName !== "portrait" && a.fieldName !== "signature" && a.url)
+        .map((a) => ({
+          title: a.originalFilename || "Supporting document",
+          url: a.url,
+          mimeType: a.mimeType,
+        })),
+      ...(form.videoUrl.trim()
+        ? [{ title: "Teaching Demonstration Video (Link)", url: form.videoUrl.trim(), mimeType: "video/url" }]
+        : []),
+    ],
     educationRows: form.educationRows.filter((r) => Object.values(r).some((v) => v.trim())),
     experienceRows: form.experienceRows.filter((r) => Object.values(r).some((v) => v.trim())),
     declarationAccepted: form.declarationAccepted,
@@ -615,10 +629,10 @@ export default function ResidentTeacherRegistration() {
               </A4FieldGrid>
             </A4Section>
 
-            <A4Section number={2} title="School, Residency & Portal Account Setup">
+            <A4Section number={2} title="School Where Studying / Teaching & Residency Setup">
               <A4FieldGrid columns={2}>
                 <A4Input
-                  label="Model Primary School"
+                  label="School Where Studying / Teaching (Model Primary School)"
                   required
                   value={form.modelSchool}
                   onChange={(v) => updateField("modelSchool", v)}
@@ -626,7 +640,7 @@ export default function ResidentTeacherRegistration() {
                   error={errors.modelSchool}
                 />
                 <A4Select
-                  label="Host Teacher Training College (TTC)"
+                  label="Teacher Training College (Host TTC / School)"
                   value={form.hostTtc}
                   onChange={(v) => updateField("hostTtc", v)}
                   options={hostColleges.map((c) => ({ value: c.name, label: `${c.name} (${c.district})` }))}
@@ -797,17 +811,30 @@ export default function ResidentTeacherRegistration() {
               />
             </A4Section>
 
-            <A4Section number={5} title="Supporting Documents & Certificates" id="reg-supporting-docs">
-              <A4DocumentUploader
-                id="reg-supporting-docs-box"
-                formType={FORM_TYPE}
-                fieldName="certificate_or_cv"
-                attachments={attachments.filter((a) => a.fieldName !== "portrait" && a.fieldName !== "signature")}
-                onChange={(docs) => {
-                  const special = attachments.filter((a) => a.fieldName === "portrait" || a.fieldName === "signature");
-                  setAttachments([...special, ...docs]);
-                }}
-              />
+            <A4Section number={5} title="Optional Supporting Uploads (CV, Degree & Videos)" id="reg-supporting-docs">
+              <div className="space-y-3">
+                <A4DocumentUploader
+                  id="reg-supporting-docs-box"
+                  label="CV, Degree / Certificates & Teaching Videos (Optional)"
+                  description="Optional — you may upload your CV, academic degree or certificates, and/or teaching videos (PDF, DOCX, JPG, PNG, MP4, WebM, MOV · max 10 MB each)."
+                  formType={FORM_TYPE}
+                  fieldName="certificate_or_cv"
+                  allowVideo
+                  maxMb={10}
+                  attachments={attachments.filter((a) => a.fieldName !== "portrait" && a.fieldName !== "signature")}
+                  onChange={(docs) => {
+                    const special = attachments.filter((a) => a.fieldName === "portrait" || a.fieldName === "signature");
+                    setAttachments([...special, ...docs]);
+                  }}
+                />
+                <A4Input
+                  label="Teaching Video Link (Optional)"
+                  type="url"
+                  value={form.videoUrl}
+                  onChange={(v) => updateField("videoUrl", v)}
+                  placeholder="https://youtube.com/... or Google Drive / video URL (optional)"
+                />
+              </div>
             </A4Section>
 
             <A4Section number={6} title="Declaration, Authorization & Applicant Signature">

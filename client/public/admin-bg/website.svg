@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#091a36"/>
+      <stop offset="55%" stop-color="#173a66"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="76%" cy="20%" r="48%">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect width="1600" height="900" fill="url(#lamp)"/>
+  <!-- Books, open curriculum guide & editorial layouts -->
+  <g opacity="0.17" fill="#e0f2fe">
+    <path d="M260 320 Q500 280 740 340 L740 620 Q500 560 260 600 Z" fill="none" stroke="#bae6fd" stroke-width="5"/>
+    <path d="M740 340 Q980 280 1220 320 L1220 600 Q980 560 740 620 Z" fill="none" stroke="#bae6fd" stroke-width="5"/>
+    <line x1="330" y1="395" x2="660" y2="415" stroke="#bae6fd" stroke-width="4"/>
+    <line x1="330" y1="445" x2="660" y2="465" stroke="#bae6fd" stroke-width="4"/>
+    <line x1="820" y1="415" x2="1140" y2="395" stroke="#bae6fd" stroke-width="4"/>
+    <line x1="820" y1="465" x2="1140" y2="445" stroke="#bae6fd" stroke-width="4"/>
+  </g>
+</svg>

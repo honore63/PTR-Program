@@ -146,10 +146,10 @@ export function AdminDashboardCharts({
 
   return (
     <div className="admin-content">
-      {/* Executive Welcome Hero Section with Wide Photographic Glass Overlay */}
+      {/* Executive Welcome Hero Section with Custom Generated Glass Overlay */}
       <section className="relative overflow-hidden rounded-3xl border border-white/40 shadow-2xl">
         <PublicImage
-          src="/storage/ptrp-pilot-launch.jpg"
+          src="/admin-bg/dashboard.svg"
           alt="PTRP teachers and school leaders collaborating"
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
@@ -157,7 +157,7 @@ export function AdminDashboardCharts({
           className="relative flex flex-wrap items-center justify-between gap-5 p-6 text-white sm:p-8"
           style={{
             background:
-              "linear-gradient(125deg, rgba(6,20,46,0.90) 0%, rgba(11,35,71,0.78) 58%, rgba(2,132,199,0.56) 100%)",
+              "linear-gradient(125deg, rgba(6,20,46,0.78) 0%, rgba(11,35,71,0.62) 58%, rgba(2,132,199,0.44) 100%)",
           }}
         >
           <div className="max-w-2xl space-y-2">
@@ -174,21 +174,21 @@ export function AdminDashboardCharts({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onNavigate("resident-teachers")}
+              onClick={() => onNavigate("teachers-hub")}
               className="rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0b2347] shadow-sm transition hover:bg-sky-50"
             >
               Review Applications ({kpis.pendingApplications ?? 0})
             </button>
             <button
               type="button"
-              onClick={() => onNavigate("mentorships")}
+              onClick={() => onNavigate("leadership-hub")}
               className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
             >
               <HeartHandshake className="mr-1 inline size-3.5" /> Assign Mentorship
             </button>
             <button
               type="button"
-              onClick={() => onNavigate("appearance")}
+              onClick={() => onNavigate("admin-hub")}
               className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
             >
               Page Backgrounds

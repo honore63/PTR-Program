@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#040d1f"/>
+      <stop offset="55%" stop-color="#091d3b"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <radialGradient id="gridGlow" cx="75%" cy="25%" r="48%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect width="1600" height="900" fill="url(#gridGlow)"/>
+  <!-- Architectural security shield & subtle digital grid -->
+  <g opacity="0.16" fill="none" stroke="#7dd3fc" stroke-width="3">
+    <path d="M1120 210 L1320 280 V450 C1320 580 1230 675 1120 715 C1010 675 920 580 920 450 V280 Z" stroke-width="5"/>
+    <polyline points="1055,465 1105,515 1195,415" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="340" cy="460" r="160" stroke-dasharray="14 14"/>
+    <circle cx="340" cy="460" r="95"/>
+  </g>
+</svg>

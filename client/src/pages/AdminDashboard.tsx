@@ -97,6 +97,16 @@ import { A4AdminFormWrapper } from "@/components/ptrp/a4/A4AdminFormWrapper";
 import { A4FieldGrid, A4Input, A4Section, A4Select, A4Textarea } from "@/components/ptrp/a4/A4Fields";
 import { downloadA4FormPdf } from "@/components/ptrp/a4/a4PdfGenerator";
 
+type AdminHubTab =
+  | "overview"
+  | "teachers-hub"
+  | "leadership-hub"
+  | "schools-hub"
+  | "practices-hub"
+  | "website-hub"
+  | "media-hub"
+  | "admin-hub";
+
 type AdminTab =
   | "overview"
   | "form-submissions"
@@ -128,6 +138,97 @@ type AdminTab =
   | "settings"
   | "users"
   | "audit-logs";
+
+const SUBTAB_TO_HUB: Record<AdminTab, AdminHubTab> = {
+  overview: "overview",
+  "resident-teachers": "teachers-hub",
+  alumni: "teachers-hub",
+  teachers: "teachers-hub",
+  coordinators: "leadership-hub",
+  mentors: "leadership-hub",
+  stakeholders: "leadership-hub",
+  mentorships: "leadership-hub",
+  schools: "schools-hub",
+  cohorts: "schools-hub",
+  "resident-best-practices": "practices-hub",
+  practices: "practices-hub",
+  impact: "practices-hub",
+  content: "website-hub",
+  news: "website-hub",
+  resources: "website-hub",
+  partners: "website-hub",
+  banners: "website-hub",
+  navigation: "website-hub",
+  uploads: "media-hub",
+  gallery: "media-hub",
+  social: "media-hub",
+  "contact-messages": "admin-hub",
+  notifications: "admin-hub",
+  users: "admin-hub",
+  analytics: "admin-hub",
+  appearance: "admin-hub",
+  settings: "admin-hub",
+  "audit-logs": "admin-hub",
+  "form-submissions": "admin-hub",
+};
+
+const HUB_DEFAULT_SUBTAB: Record<AdminHubTab, AdminTab> = {
+  overview: "overview",
+  "teachers-hub": "resident-teachers",
+  "leadership-hub": "coordinators",
+  "schools-hub": "schools",
+  "practices-hub": "resident-best-practices",
+  "website-hub": "content",
+  "media-hub": "uploads",
+  "admin-hub": "contact-messages",
+};
+
+const HUB_SUBTABS: Record<AdminHubTab, Array<{ id: AdminTab; label: string }>> = {
+  overview: [],
+  "teachers-hub": [
+    { id: "resident-teachers", label: "Residents & Registrations" },
+    { id: "alumni", label: "Alumni Directory" },
+    { id: "teachers", label: "Legacy Applications" },
+  ],
+  "leadership-hub": [
+    { id: "coordinators", label: "Coordinators" },
+    { id: "mentors", label: "Mentors" },
+    { id: "stakeholders", label: "Stakeholders & Roles" },
+    { id: "mentorships", label: "Mentorship Pairings" },
+  ],
+  "schools-hub": [
+    { id: "schools", label: "Model Schools" },
+    { id: "cohorts", label: "Residency Cohorts" },
+  ],
+  "practices-hub": [
+    { id: "resident-best-practices", label: "Best Practices Review" },
+    { id: "practices", label: "Published Guides" },
+    { id: "impact", label: "Impact & Outcomes" },
+  ],
+  "website-hub": [
+    { id: "content", label: "Pages & Sections" },
+    { id: "news", label: "News & Announcements" },
+    { id: "resources", label: "Teaching Resources" },
+    { id: "partners", label: "Partners" },
+    { id: "banners", label: "Homepage & Banners" },
+    { id: "navigation", label: "Navigation Menus" },
+  ],
+  "media-hub": [
+    { id: "uploads", label: "Media Library (Batch >5)" },
+    { id: "gallery", label: "Photo Gallery" },
+    { id: "social", label: "Videos & Social Feeds" },
+  ],
+  "admin-hub": [
+    { id: "contact-messages", label: "Contact Messages" },
+    { id: "notifications", label: "Notifications" },
+    { id: "users", label: "Users & Permissions" },
+    { id: "analytics", label: "Reports & Analytics" },
+    { id: "appearance", label: "Appearance & Backgrounds" },
+    { id: "settings", label: "General Settings" },
+    { id: "audit-logs", label: "Audit Logs" },
+    { id: "form-submissions", label: "A4 Form Archive" },
+  ],
+};
 
 type UserRole = "user" | "coordinator" | "mentor" | "editor" | "admin" | "super_admin";
 
@@ -251,11 +352,11 @@ function AdminLoginForm() {
     <div className="admin-access relative isolate overflow-hidden">
       <div className="pointer-events-none fixed inset-0 -z-10" aria-hidden="true">
         <PublicImage
-          src="/storage/ptrp-pilot-launch.jpg"
+          src="/admin-bg/dashboard.svg"
           alt="PTR Alumni Network educators"
           className="h-full w-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(4,14,33,0.88)_0%,rgba(9,29,62,0.78)_55%,rgba(11,40,77,0.74)_100%)] backdrop-blur-[2px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(4,14,33,0.72)_0%,rgba(9,29,62,0.58)_55%,rgba(11,40,77,0.54)_100%)] backdrop-blur-[2px]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(0,152,217,0.22),transparent_45%)]" />
       </div>
 
@@ -344,6 +445,7 @@ function AdminLoginForm() {
 
 export default function AdminDashboard() {
   const { user, loading: authLoading, logout } = useAuth();
+  const [hub, setHub] = useState<AdminHubTab>("overview");
   const [tab, setTab] = useState<AdminTab>("overview");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -358,13 +460,6 @@ export default function AdminDashboard() {
   const [uploadFolder, setUploadFolder] = useState("general");
   const [uploadAssignedPage, setUploadAssignedPage] = useState("");
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    Workspace: true,
-    People: true,
-    Program: false,
-    Website: false,
-    Administration: false,
-  });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
@@ -374,6 +469,7 @@ export default function AdminDashboard() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    setHub(isAdmin ? "overview" : "website-hub");
     setTab(isAdmin ? "overview" : "content");
   }, [isAdmin]);
 
@@ -644,7 +740,7 @@ export default function AdminDashboard() {
   const residentBestPracticeRows = useMemo(() => residentBestPractices.data ?? [], [residentBestPractices.data]);
   const navigationRows = useMemo(() => navigation.data ?? [], [navigation.data]);
   const settingRows = useMemo(() => settings.data ?? [], [settings.data]);
-  const activeBackground = useMemo(() => resolveAdminBackground(tab, settingRows), [tab, settingRows]);
+  const activeBackground = useMemo(() => resolveAdminBackground(hub, settingRows), [hub, settingRows]);
 
   if (authLoading) {
     return (
@@ -684,7 +780,7 @@ export default function AdminDashboard() {
       setEditing(0);
       setContentForm({ slug: "", title: "", summary: "", body: emptyCmsLayout, status: "draft" });
     }
-    setTab("content");
+    navigateTo("content");
   };
 
   const uploadFiles = async (files: FileList | File[]) => {
@@ -728,62 +824,6 @@ export default function AdminDashboard() {
     }
   };
 
-  const navGroups: { group: string; items: { id: AdminTab; label: string; icon: any; badge?: number }[] }[] = [
-    {
-      group: "Workspace",
-      items: [{ id: "overview", label: "Dashboard", icon: LayoutDashboard }],
-    },
-    {
-      group: "People",
-      items: [
-        { id: "resident-teachers", label: "Residents & Applications", icon: UsersRound, badge: pendingResidentTeacherCount },
-        { id: "coordinators", label: "Coordinators", icon: Building2 },
-        { id: "mentors", label: "Mentors", icon: UserRound },
-        { id: "stakeholders", label: "Stakeholders & Staff", icon: ShieldCheck },
-        { id: "alumni", label: "Alumni Directory", icon: GraduationCap },
-        { id: "teachers", label: "Teacher Applications", icon: GraduationCap },
-      ],
-    },
-    {
-      group: "Program",
-      items: [
-        { id: "schools", label: "Model Schools", icon: School },
-        { id: "cohorts", label: "Cohorts", icon: CalendarRange },
-        { id: "resident-best-practices", label: "Best Practices", icon: Briefcase },
-        { id: "practices", label: "Published Practices", icon: Archive },
-        { id: "mentorships", label: "Mentorships", icon: HeartHandshake },
-      ],
-    },
-    {
-      group: "Website",
-      items: [
-        { id: "content", label: "Pages & Sections", icon: FileText },
-        { id: "news", label: "News", icon: BookOpen },
-        { id: "gallery", label: "Gallery", icon: ImagePlus },
-        { id: "social", label: "Videos & Social", icon: Smartphone },
-        { id: "resources", label: "Resources", icon: BookOpen },
-        { id: "partners", label: "Partners", icon: Briefcase },
-        { id: "banners", label: "Homepage & Banners", icon: ImagePlus },
-        { id: "impact", label: "Impact & Outcomes", icon: Sparkles },
-        { id: "navigation", label: "Navigation", icon: FileText },
-      ],
-    },
-    {
-      group: "Administration",
-      items: [
-        { id: "uploads", label: "Media Library", icon: UploadCloud },
-        { id: "analytics", label: "Reports", icon: BarChart3 },
-        { id: "contact-messages", label: "Messages", icon: Mail, badge: unreadMessagesCount },
-        { id: "notifications", label: "Notifications", icon: Bell, badge: unreadNotifsCount },
-        { id: "appearance", label: "Appearance", icon: Sparkles },
-        { id: "users", label: "User Roles", icon: UserCog },
-        { id: "settings", label: "Settings", icon: Building2 },
-        { id: "audit-logs", label: "Audit Logs", icon: ClipboardCheck },
-        { id: "form-submissions", label: "A4 Forms", icon: ClipboardCheck, badge: pendingSubmissionsCount },
-      ],
-    },
-  ];
-
   const tabAccess: Record<AdminTab, boolean> = {
     overview: isAdmin,
     "form-submissions": isAdmin,
@@ -817,10 +857,67 @@ export default function AdminDashboard() {
     "audit-logs": isAdmin,
   };
 
-  const quickMatchTabs = navGroups
-    .flatMap((g) => g.items)
-    .filter((item) => tabAccess[item.id] && (!navSearch.trim() || item.label.toLowerCase().includes(navSearch.toLowerCase())));
+  const navigateTo = (target: AdminHubTab | AdminTab | string) => {
+    if (target in HUB_DEFAULT_SUBTAB) {
+      const nextHub = target as AdminHubTab;
+      const candidateSubTabs = HUB_SUBTABS[nextHub].filter((s) => tabAccess[s.id]);
+      const nextSub =
+        nextHub === "overview"
+          ? "overview"
+          : candidateSubTabs[0]?.id ?? HUB_DEFAULT_SUBTAB[nextHub];
+      setHub(nextHub);
+      setTab(nextSub);
+      return;
+    }
+    const sub = target as AdminTab;
+    const ownerHub = SUBTAB_TO_HUB[sub] ?? "overview";
+    setHub(ownerHub);
+    setTab(sub);
+  };
 
+  // Strictly 8 clean, non-duplicated top-level sidebar items
+  const sidebarItems: Array<{
+    id: AdminHubTab;
+    label: string;
+    icon: any;
+    badge?: number;
+    visible: boolean;
+  }> = [
+    { id: "overview", label: "Dashboard", icon: LayoutDashboard, visible: isAdmin },
+    {
+      id: "teachers-hub",
+      label: "Teachers & Residents",
+      icon: UsersRound,
+      badge: pendingResidentTeacherCount,
+      visible: isAdmin,
+    },
+    { id: "leadership-hub", label: "Leadership & Mentors", icon: Building2, visible: isAdmin },
+    { id: "schools-hub", label: "Schools & Cohorts", icon: School, visible: isAdmin },
+    { id: "practices-hub", label: "Best Practices & Impact", icon: Briefcase, visible: canManageContent },
+    { id: "website-hub", label: "Website & News", icon: FileText, visible: canManageContent },
+    { id: "media-hub", label: "Media, Gallery & Social", icon: UploadCloud, visible: canManageContent },
+    {
+      id: "admin-hub",
+      label: "Messages, Users & Settings",
+      icon: UserCog,
+      badge: unreadMessagesCount + unreadNotifsCount + pendingSubmissionsCount,
+      visible: canManageContent,
+    },
+  ];
+
+  const allSearchableModules = (Object.keys(TAB_TITLES) as AdminTab[])
+    .filter((id) => tabAccess[id])
+    .map((id) => ({
+      id,
+      label: TAB_TITLES[id].title,
+      group: TAB_TITLES[id].group,
+    }));
+
+  const quickMatchTabs = allSearchableModules.filter(
+    (item) => !navSearch.trim() || `${item.label} ${item.group}`.toLowerCase().includes(navSearch.trim().toLowerCase()),
+  );
+
+  const activeHubSubTabs = HUB_SUBTABS[hub].filter((item) => tabAccess[item.id]);
   const activeMeta = TAB_TITLES[tab];
 
   return (
@@ -876,61 +973,29 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        <nav className="admin-nav mt-2" aria-label="Admin sections">
-          {navGroups.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) =>
-                tabAccess[item.id] &&
-                (!navSearch.trim() || item.label.toLowerCase().includes(navSearch.trim().toLowerCase())),
-            );
-            if (visibleItems.length === 0) return null;
-            const hasActiveChild = visibleItems.some((item) => item.id === tab);
-            const isOpen =
-              Boolean(navSearch.trim()) ||
-              group.group === "Workspace" ||
-              hasActiveChild ||
-              Boolean(expandedGroups[group.group]);
-
-            return (
-              <div key={group.group}>
-                {!sidebarCollapsed && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedGroups((prev) => ({ ...prev, [group.group]: !isOpen }))
-                    }
-                    className="admin-nav-group-toggle"
-                  >
-                    <span>{group.group}</span>
-                    <ChevronDown
-                      className={`size-3.5 transition-transform duration-200 ${isOpen ? "rotate-0" : "-rotate-90"}`}
-                    />
-                  </button>
+        <nav className="admin-nav mt-4" aria-label="Primary Admin Navigation">
+          {sidebarItems
+            .filter((item) => item.visible)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                className={hub === item.id ? "admin-nav-active" : ""}
+                onClick={() => {
+                  navigateTo(item.id);
+                  setMobileMenuOpen(false);
+                }}
+              >
+                <item.icon className="size-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {!sidebarCollapsed && (item.badge ?? 0) > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b2347]">
+                    {item.badge}
+                  </span>
                 )}
-                {(sidebarCollapsed || isOpen) &&
-                  visibleItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.label}
-                      className={tab === item.id ? "admin-nav-active" : ""}
-                      onClick={() => {
-                        setTab(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                    >
-                      <item.icon className="size-4 shrink-0" />
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      {!sidebarCollapsed && (item.badge ?? 0) > 0 && (
-                        <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b2347]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-              </div>
-            );
-          })}
+              </button>
+            ))}
         </nav>
 
         <div className="admin-sidebar-bottom">
@@ -1013,18 +1078,18 @@ export default function AdminDashboard() {
               {navSearch.trim() && (
                 <div className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
                   {quickMatchTabs.length ? (
-                    quickMatchTabs.map((item) => (
+                    quickMatchTabs.slice(0, 8).map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => {
-                          setTab(item.id);
+                          navigateTo(item.id);
                           setNavSearch("");
                         }}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
                       >
-                        <item.icon className="size-3.5 text-[#0284c7]" />
                         <span>{item.label}</span>
+                        <span className="text-[10px] text-slate-400">{item.group}</span>
                       </button>
                     ))
                   ) : (
@@ -1067,7 +1132,7 @@ export default function AdminDashboard() {
                         key={item.id}
                         type="button"
                         onClick={() => {
-                          setTab(item.id);
+                          navigateTo(item.id);
                           setQuickCreateOpen(false);
                         }}
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
@@ -1103,7 +1168,7 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
-                          setTab("notifications");
+                          navigateTo("notifications");
                           setNotifPopoverOpen(false);
                         }}
                         className="text-[11px] font-bold text-[#0284c7] hover:underline"
@@ -1204,7 +1269,7 @@ export default function AdminDashboard() {
             {canManageContent && tab !== "appearance" && (
               <button
                 type="button"
-                onClick={() => setTab("appearance")}
+                onClick={() => navigateTo("appearance")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#0b2347] shadow-2xs transition hover:border-[#0284c7] hover:text-[#0284c7]"
               >
                 <Sparkles className="size-3.5 text-[#0284c7]" /> Page Background
@@ -1219,9 +1284,29 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+        {/* Workspace Glass Sub-Tabs Bar */}
+        {activeHubSubTabs.length > 1 && (
+          <div className="no-print mx-[clamp(16px,3vw,36px)] mt-2 flex flex-wrap gap-1.5 rounded-2xl border border-white/40 bg-white/65 p-1.5 shadow-sm backdrop-blur-lg">
+            {activeHubSubTabs.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setTab(sub.id)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                  tab === sub.id
+                    ? "bg-[#0b2347] text-white shadow-sm"
+                    : "text-slate-700 hover:bg-white/80 hover:text-[#0284c7]"
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Route Active Panel */}
         {tab === "overview" && (
-          <AdminDashboardCharts onNavigate={setTab} userName={user?.name ?? undefined} />
+          <AdminDashboardCharts onNavigate={navigateTo} userName={user?.name ?? undefined} />
         )}
         {tab === "form-submissions" && tabAccess["form-submissions"] && <AdminFormSubmissionsPanel />}
         {tab === "content" && (

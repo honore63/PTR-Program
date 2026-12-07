@@ -77,6 +77,7 @@ export const queryKeys = {
   adminActivityLogs: ["api", "admin", "activity-logs"] as const,
   adminNotifications: ["api", "admin", "notifications"] as const,
   adminContactMessages: ["api", "admin", "contact-messages"] as const,
+  adminEmailOverview: ["api", "admin", "email", "overview"] as const,
   adminAnalytics: ["api", "admin", "analytics"] as const,
   myFormSubmissions: ["api", "forms", "my-submissions"] as const,
   adminFormSubmissions: ["api", "admin", "form-submissions"] as const,

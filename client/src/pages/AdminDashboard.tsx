@@ -63,6 +63,7 @@ import { WebsiteAppearanceManager } from "@/components/ptrp/WebsiteAppearanceMan
 import { AdminFormSubmissionsPanel } from "@/components/ptrp/AdminFormSubmissionsPanel";
 import { ImpactManager, PartnersManager, ResourcesManager } from "@/components/ptrp/AdminCmsModules";
 import { AdminResidentApplicationsPanel } from "@/components/ptrp/AdminResidentApplicationsPanel";
+import { AdminEmailCenterPanel } from "@/components/ptrp/AdminEmailCenterPanel";
 import { AdminBestPracticesModerationPanel } from "@/components/ptrp/AdminBestPracticesModerationPanel";
 import { resolveAdminBackground } from "@/components/ptrp/adminBackgrounds";
 import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
@@ -111,6 +112,7 @@ type AdminTab =
   | "overview"
   | "form-submissions"
   | "contact-messages"
+  | "email-center"
   | "notifications"
   | "analytics"
   | "content"
@@ -163,6 +165,7 @@ const SUBTAB_TO_HUB: Record<AdminTab, AdminHubTab> = {
   gallery: "media-hub",
   social: "media-hub",
   "contact-messages": "admin-hub",
+  "email-center": "admin-hub",
   notifications: "admin-hub",
   users: "admin-hub",
   analytics: "admin-hub",
@@ -220,6 +223,7 @@ const HUB_SUBTABS: Record<AdminHubTab, Array<{ id: AdminTab; label: string }>> =
   ],
   "admin-hub": [
     { id: "contact-messages", label: "Contact Messages" },
+    { id: "email-center", label: "Email & Communications" },
     { id: "notifications", label: "Notifications" },
     { id: "users", label: "Users & Permissions" },
     { id: "analytics", label: "Reports & Analytics" },
@@ -301,6 +305,7 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string; group: str
   impact: { title: "Impact & Achievements", subtitle: "Manage verified programme milestones, statistics, and outcomes.", group: "Website" },
   navigation: { title: "Navigation Menus", subtitle: "Organize top-level links and nested menu items.", group: "Website" },
   "contact-messages": { title: "Contact Messages", subtitle: "Protected visitor and institutional correspondence with honest delivery telemetry.", group: "Administration" },
+  "email-center": { title: "Email & Communications", subtitle: "Add recipient email addresses and send messages from primaryteachingteacher100@gmail.com.", group: "Administration" },
   notifications: { title: "System Notifications", subtitle: "Registration alerts, form submissions, and publishing logs.", group: "Administration" },
   uploads: { title: "Media Library", subtitle: "Multi-file batch uploads (>5 files), folders, focal points, and asset moderation.", group: "Administration" },
   analytics: { title: "Reports & Analytics", subtitle: "Recorded route engagement and traffic trends across public pages.", group: "Administration" },
@@ -454,6 +459,7 @@ export default function AdminDashboard() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [registerResidentSignal, setRegisterResidentSignal] = useState(0);
+  const [emailPrefill, setEmailPrefill] = useState<{ to: string; subject: string } | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [contentForm, setContentForm] = useState({ slug: "", title: "", summary: "", body: "", status: "draft" as "draft" | "published" });
   const [deleteContentTarget, setDeleteContentTarget] = useState<any | null>(null);
@@ -829,6 +835,7 @@ export default function AdminDashboard() {
     overview: isAdmin,
     "form-submissions": isAdmin,
     "contact-messages": isAdmin,
+    "email-center": isAdmin,
     notifications: isAdmin,
     analytics: isAdmin,
     content: canManageContent,
@@ -1507,9 +1514,19 @@ export default function AdminDashboard() {
             onRead={(id: number) => markContactMessageRead.mutate(id)}
             onRetry={(id: number) => retryContactMessage.mutate(id)}
             onDelete={(id: number) => deleteContactMessage.mutate(id)}
+            onReplyViaEmail={(to: string, subject: string) => {
+              setEmailPrefill({ to, subject });
+              navigateTo("email-center");
+            }}
             markingRead={markContactMessageRead.isPending}
             retrying={retryContactMessage.isPending}
             deleting={deleteContactMessage.isPending}
+          />
+        )}
+        {tab === "email-center" && tabAccess["email-center"] && (
+          <AdminEmailCenterPanel
+            prefill={emailPrefill}
+            onClearPrefill={() => setEmailPrefill(null)}
           />
         )}
         {tab === "analytics" && tabAccess.analytics && <AnalyticsPanel analytics={analytics.data} />}
@@ -1750,7 +1767,7 @@ function OverviewPanel({ stats, recentUpdates, messages, unreadMessagesCount, me
 /* Split-Pane Contact Messages Panel                                          */
 /* -------------------------------------------------------------------------- */
 
-function ContactMessagesPanel({ messages, loading, error, onRead, onRetry, onDelete, markingRead, retrying, deleting }: any) {
+function ContactMessagesPanel({ messages, loading, error, onRead, onRetry, onDelete, onReplyViaEmail, markingRead, retrying, deleting }: any) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -1914,6 +1931,15 @@ function ContactMessagesPanel({ messages, loading, error, onRead, onRetry, onDel
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
+                    {onReplyViaEmail && selected.senderEmail && (
+                      <button
+                        type="button"
+                        className="button-primary inline-flex items-center gap-1.5 text-xs"
+                        onClick={() => onReplyViaEmail(selected.senderEmail, selected.subject)}
+                      >
+                        <Mail className="size-3.5" /> Reply via Email
+                      </button>
+                    )}
                     <button type="button" className="admin-table-action" onClick={() => exportMessagePdf(selected)}>
                       <Download className="size-3.5" /> A4 PDF
                     </button>

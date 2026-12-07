@@ -4,6 +4,7 @@ import { ApiError } from "./helpers.js";
 import { createAdminCmsRouter } from "./routes-admin-cms.js";
 import { createAdminExtendedRouter } from "./routes-admin-extended.js";
 import { createAdminResidentsRouter } from "./routes-admin-residents.js";
+import { createAdminEmailRouter } from "./routes-admin-email.js";
 import { createPublicRouter, serveUploadedBlob } from "./routes-public.js";
 import { createResidentPortalRouter } from "./routes-resident.js";
 
@@ -123,6 +124,7 @@ export function createNeonApp() {
   app.use("/api/admin", createAdminCmsRouter());
   app.use("/api/admin", createAdminExtendedRouter());
   app.use("/api/admin", createAdminResidentsRouter());
+  app.use("/api/admin", createAdminEmailRouter());
   app.use("/api", createPublicRouter());
 
   // API 404 fallback

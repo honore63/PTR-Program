@@ -668,6 +668,31 @@ CREATE INDEX IF NOT EXISTS "contactMessages_deliveryStatus_idx" ON "contactMessa
 CREATE INDEX IF NOT EXISTS "contactMessages_readAt_createdAt_idx" ON "contactMessages" ("readAt", "createdAt");
 CREATE INDEX IF NOT EXISTS "contactMessages_ipHash_createdAt_idx" ON "contactMessages" ("ipHash", "createdAt");
 
+CREATE TABLE IF NOT EXISTS "emailContacts" (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(160),
+  email VARCHAR(320) NOT NULL UNIQUE,
+  "groupLabel" VARCHAR(80) NOT NULL DEFAULT 'Custom',
+  notes TEXT,
+  "createdBy" INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS "outboundEmails" (
+  id SERIAL PRIMARY KEY,
+  "senderEmail" VARCHAR(320) NOT NULL,
+  "recipientEmails" TEXT NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  "recipientGroup" VARCHAR(80),
+  "deliveryStatus" VARCHAR(24) NOT NULL DEFAULT 'queued' CHECK ("deliveryStatus" IN ('sent', 'queued', 'failed')),
+  "deliveryError" VARCHAR(500),
+  "sentByUserId" INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS "outboundEmails_createdAt_idx" ON "outboundEmails" ("createdAt" DESC);
+
 CREATE TABLE IF NOT EXISTS "formSubmissions" (
   id SERIAL PRIMARY KEY,
   "referenceNumber" VARCHAR(40) NOT NULL UNIQUE,

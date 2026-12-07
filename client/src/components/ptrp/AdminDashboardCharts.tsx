@@ -146,28 +146,17 @@ export function AdminDashboardCharts({
 
   return (
     <div className="admin-content">
-      {/* Executive Welcome Hero Section with Custom Generated Glass Overlay */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/40 shadow-2xl">
-        <PublicImage
-          src="/admin-bg/dashboard.svg"
-          alt="PTRP teachers and school leaders collaborating"
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
-        <div
-          className="relative flex flex-wrap items-center justify-between gap-5 p-6 text-white sm:p-8"
-          style={{
-            background:
-              "linear-gradient(125deg, rgba(6,20,46,0.78) 0%, rgba(11,35,71,0.62) 58%, rgba(2,132,199,0.44) 100%)",
-          }}
-        >
-          <div className="max-w-2xl space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200 backdrop-blur-md">
-              <Sparkles className="size-3" /> Institutional Management Platform{userName ? ` · ${userName}` : ""}
+      {/* Executive Welcome Glass Strip */}
+      <section className="rounded-2xl border border-white/10 bg-[#0c182c]/70 p-5 shadow-xl backdrop-blur-xl">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-2xl space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+              <Sparkles className="size-3" /> Institutional Supervision{userName ? ` · ${userName}` : ""}
             </span>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
               Welcome to PTR Alumni Network
             </h2>
-            <p className="text-sm leading-relaxed text-slate-200/95">
+            <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
               Manage the people, activities, and impact of the Primary Teacher Residency Program.
             </p>
           </div>
@@ -175,23 +164,16 @@ export function AdminDashboardCharts({
             <button
               type="button"
               onClick={() => onNavigate("teachers-hub")}
-              className="rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0b2347] shadow-sm transition hover:bg-sky-50"
+              className="rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-500/30"
             >
               Review Applications ({kpis.pendingApplications ?? 0})
             </button>
             <button
               type="button"
               onClick={() => onNavigate("leadership-hub")}
-              className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/[0.12]"
             >
-              <HeartHandshake className="mr-1 inline size-3.5" /> Assign Mentorship
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate("admin-hub")}
-              className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
-            >
-              Page Backgrounds
+              <HeartHandshake className="mr-1 inline size-3.5 text-cyan-300" /> Assign Mentorship
             </button>
           </div>
         </div>
@@ -210,7 +192,9 @@ export function AdminDashboardCharts({
             >
               <div className="admin-stat-top">
                 <span>{card.label}</span>
-                <Icon className={`size-4 ${card.accent}`} />
+                <span className="flex size-9 items-center justify-center rounded-xl border border-white/10 bg-sky-500/15 text-cyan-300">
+                  <Icon className="size-4" />
+                </span>
               </div>
               <strong>{card.value}</strong>
               <small>{card.note}</small>
@@ -224,13 +208,13 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-[#0284c7]">School Distribution</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Residents by Model School</h3>
+              <p className="eyebrow text-cyan-400">School Distribution</p>
+              <h3 className="font-display text-base font-extrabold text-white">Residents by Model School</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("schools")}
-              className="text-xs font-bold text-[#0284c7] hover:underline"
+              className="text-xs font-bold text-cyan-300 hover:underline"
             >
               Manage Schools
             </button>
@@ -239,15 +223,15 @@ export function AdminDashboardCharts({
             {(data?.residentsBySchool ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.residentsBySchool} layout="vertical" margin={{ left: 10, right: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <YAxis dataKey="name" type="category" width={135} tick={{ fontSize: 11, fill: "#0b2347" }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Residents" fill="#0284c7" radius={[0, 6, 6, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <YAxis dataKey="name" type="category" width={135} tick={{ fontSize: 11, fill: "#cbd5e1" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
+                  <Bar dataKey="count" name="Residents" fill="#38bdf8" radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No resident school placement records yet.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No resident school placement records yet.</p>
             )}
           </div>
         </section>
@@ -255,24 +239,24 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-teal-600">Geographic Reach</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Residents by District</h3>
+              <p className="eyebrow text-teal-300">Geographic Reach</p>
+              <h3 className="font-display text-base font-extrabold text-white">Residents by District</h3>
             </div>
-            <span className="text-xs font-semibold text-slate-500">Top Rwandan Districts</span>
+            <span className="text-xs font-semibold text-slate-400">Top Rwandan Districts</span>
           </div>
           <div className="h-[260px] w-full">
             {(data?.residentsByDistrict ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.residentsByDistrict} margin={{ top: 8, right: 16, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#0b2347" }} angle={-18} textAnchor="end" height={50} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Residents" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#cbd5e1" }} angle={-18} textAnchor="end" height={50} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
+                  <Bar dataKey="count" name="Residents" fill="#2dd4bf" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No district statistics yet.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No district statistics yet.</p>
             )}
           </div>
         </section>
@@ -281,8 +265,8 @@ export function AdminDashboardCharts({
       {/* Secondary Charts Row */}
       <div className="grid gap-4 md:grid-cols-3">
         <section className="admin-panel p-5">
-          <p className="eyebrow text-[#0284c7]">Demographics</p>
-          <h3 className="font-display mb-2 text-base font-extrabold text-[#0b2347]">Gender Balance</h3>
+          <p className="eyebrow text-cyan-400">Demographics</p>
+          <h3 className="font-display mb-2 text-base font-extrabold text-white">Gender Balance</h3>
           <div className="h-[220px] w-full">
             {(data?.genderDistribution ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -317,48 +301,48 @@ export function AdminDashboardCharts({
         </section>
 
         <section className="admin-panel p-5">
-          <p className="eyebrow text-amber-600">Review Pipeline</p>
-          <h3 className="font-display mb-2 text-base font-extrabold text-[#0b2347]">Application Status</h3>
+          <p className="eyebrow text-amber-300">Review Pipeline</p>
+          <h3 className="font-display mb-2 text-base font-extrabold text-white">Application Status</h3>
           <div className="h-[220px] w-full">
             {(data?.applicationStatusStats ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.applicationStatusStats}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis dataKey="status" tick={{ fontSize: 10, fill: "#0b2347" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Profiles" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis dataKey="status" tick={{ fontSize: 10, fill: "#cbd5e1" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
+                  <Bar dataKey="count" name="Profiles" fill="#fbbf24" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No applications logged.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No applications logged.</p>
             )}
           </div>
         </section>
 
         <section className="admin-panel p-5">
-          <p className="eyebrow text-indigo-600">Growth Over Time</p>
-          <h3 className="font-display mb-2 text-base font-extrabold text-[#0b2347]">Monthly Registrations</h3>
+          <p className="eyebrow text-indigo-300">Growth Over Time</p>
+          <h3 className="font-display mb-2 text-base font-extrabold text-white">Monthly Registrations</h3>
           <div className="h-[220px] w-full">
             {(data?.participationTrends ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data?.participationTrends}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#475569" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <Tooltip />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
                   <Area
                     type="monotone"
                     dataKey="registrations"
                     name="Registrations"
-                    stroke="#0284c7"
-                    fill="rgba(2,132,199,0.22)"
+                    stroke="#38bdf8"
+                    fill="rgba(56,189,248,0.22)"
                     strokeWidth={2}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No monthly activity trends yet.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No monthly activity trends yet.</p>
             )}
           </div>
         </section>
@@ -369,10 +353,10 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-[#0284c7]">Intake Breakdown</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Residents by Cohort</h3>
+              <p className="eyebrow text-cyan-400">Intake Breakdown</p>
+              <h3 className="font-display text-base font-extrabold text-white">Residents by Cohort</h3>
             </div>
-            <button type="button" onClick={() => onNavigate("cohorts")} className="text-xs font-bold text-[#0284c7] hover:underline">
+            <button type="button" onClick={() => onNavigate("cohorts")} className="text-xs font-bold text-cyan-300 hover:underline">
               Manage Cohorts
             </button>
           </div>
@@ -380,15 +364,15 @@ export function AdminDashboardCharts({
             {(data?.residentsByCohort ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.residentsByCohort}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#0b2347" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Residents" fill="#0b2347" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#cbd5e1" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
+                  <Bar dataKey="count" name="Residents" fill="#38bdf8" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No cohort distribution recorded yet.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No cohort distribution recorded yet.</p>
             )}
           </div>
         </section>
@@ -396,10 +380,10 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-teal-600">Pedagogical Contributions</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Best Practices by Category</h3>
+              <p className="eyebrow text-teal-300">Pedagogical Contributions</p>
+              <h3 className="font-display text-base font-extrabold text-white">Best Practices by Category</h3>
             </div>
-            <button type="button" onClick={() => onNavigate("resident-best-practices")} className="text-xs font-bold text-[#0284c7] hover:underline">
+            <button type="button" onClick={() => onNavigate("resident-best-practices")} className="text-xs font-bold text-cyan-300 hover:underline">
               Moderate Practices
             </button>
           </div>
@@ -407,15 +391,15 @@ export function AdminDashboardCharts({
             {(data?.bestPracticesByCategory ?? []).length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.bestPracticesByCategory} layout="vertical" margin={{ left: 10, right: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
-                  <YAxis dataKey="name" type="category" width={130} tick={{ fontSize: 11, fill: "#0b2347" }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Practices" fill="#6366f1" radius={[0, 6, 6, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                  <YAxis dataKey="name" type="category" width={130} tick={{ fontSize: 11, fill: "#cbd5e1" }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0b182e", borderColor: "rgba(255,255,255,0.15)", borderRadius: 12, color: "#f8fafc" }} />
+                  <Bar dataKey="count" name="Practices" fill="#818cf8" radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <p className="py-16 text-center text-xs text-slate-500">No categorized best practices recorded yet.</p>
+              <p className="py-16 text-center text-xs text-slate-400">No categorized best practices recorded yet.</p>
             )}
           </div>
         </section>
@@ -426,37 +410,37 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-[#0284c7]">Latest Community Intake</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Recent Resident Registrations</h3>
+              <p className="eyebrow text-cyan-400">Latest Community Intake</p>
+              <h3 className="font-display text-base font-extrabold text-white">Recent Resident Registrations</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("resident-teachers")}
-              className="text-xs font-bold text-[#0284c7] hover:underline"
+              className="text-xs font-bold text-cyan-300 hover:underline"
             >
               View Directory
             </button>
           </div>
           <div className="space-y-2.5">
             {(data?.recentRegistrations ?? []).length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">No recent resident registrations.</p>
+              <p className="py-6 text-center text-xs text-slate-400">No recent resident registrations.</p>
             ) : (
               (data?.recentRegistrations ?? []).map((r: any) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white/75 p-3"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {r.photoUrl ? (
                       <PublicImage src={r.photoUrl} alt={r.fullName} className="size-10 rounded-full object-cover" />
                     ) : (
-                      <div className="flex size-10 items-center justify-center rounded-full bg-sky-100 text-[#0284c7]">
+                      <div className="flex size-10 items-center justify-center rounded-full bg-sky-500/20 text-cyan-300">
                         <Users className="size-4" />
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[#0b2347]">{r.fullName}</p>
-                      <p className="truncate text-[11px] text-slate-500">
+                      <p className="truncate text-xs font-bold text-white">{r.fullName}</p>
+                      <p className="truncate text-[11px] text-slate-400">
                         {r.modelSchool || "School pending"} · {r.district || "Rwanda"}
                       </p>
                     </div>
@@ -479,31 +463,31 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-[#0284c7]">CMS Publishing</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Recent Content Updates</h3>
+              <p className="eyebrow text-cyan-400">CMS Publishing</p>
+              <h3 className="font-display text-base font-extrabold text-white">Recent Content Updates</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("content")}
-              className="text-xs font-bold text-[#0284c7] hover:underline"
+              className="text-xs font-bold text-cyan-300 hover:underline"
             >
               Pages &amp; Content
             </button>
           </div>
           <div className="space-y-2">
             {recentUpdates.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">No recent CMS updates recorded yet.</p>
+              <p className="py-6 text-center text-xs text-slate-400">No recent CMS updates recorded yet.</p>
             ) : (
               recentUpdates.slice(0, 6).map((item: any, idx: number) => (
                 <div
                   key={`${item.slug || item.id}-${idx}`}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200/70 bg-white/75 px-3 py-2.5 text-xs"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs"
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
-                    <FileText className="mt-0.5 size-3.5 shrink-0 text-[#0284c7]" />
+                    <FileText className="mt-0.5 size-3.5 shrink-0 text-cyan-300" />
                     <div className="min-w-0">
-                      <p className="truncate font-bold text-[#0b2347]">{item.title || item.slug}</p>
-                      <p className="truncate text-[11px] text-slate-500">
+                      <p className="truncate font-bold text-white">{item.title || item.slug}</p>
+                      <p className="truncate text-[11px] text-slate-400">
                         {item.kind || item.type || "Content"} · {item.status || "updated"}
                       </p>
                     </div>
@@ -520,33 +504,33 @@ export function AdminDashboardCharts({
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <p className="eyebrow text-slate-500">Security Telemetry</p>
-              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Recent Administrator Actions</h3>
+              <p className="eyebrow text-slate-400">Security Telemetry</p>
+              <h3 className="font-display text-base font-extrabold text-white">Recent Administrator Actions</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("audit-logs")}
-              className="text-xs font-bold text-[#0284c7] hover:underline"
+              className="text-xs font-bold text-cyan-300 hover:underline"
             >
               Full Audit Ledger
             </button>
           </div>
           <div className="space-y-2">
             {(data?.recentActions ?? []).length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">No administrator audit entries recorded yet.</p>
+              <p className="py-6 text-center text-xs text-slate-400">No administrator audit entries recorded yet.</p>
             ) : (
               (data?.recentActions ?? []).map((log: any) => (
                 <div
                   key={log.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200/70 bg-white/75 px-3 py-2.5 text-xs"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs"
                 >
                   <div className="flex min-w-0 items-start gap-2.5">
-                    <Activity className="mt-0.5 size-3.5 shrink-0 text-[#0284c7]" />
+                    <Activity className="mt-0.5 size-3.5 shrink-0 text-cyan-300" />
                     <div className="min-w-0">
-                      <p className="font-bold text-[#0b2347]">
-                        {log.action} <span className="font-normal text-slate-500">on {log.entityType}</span>
+                      <p className="font-bold text-white">
+                        {log.action} <span className="font-normal text-slate-400">on {log.entityType}</span>
                       </p>
-                      <p className="truncate text-[11px] text-slate-500">
+                      <p className="truncate text-[11px] text-slate-400">
                         By {log.adminName || log.adminEmail || "Admin"}
                       </p>
                     </div>

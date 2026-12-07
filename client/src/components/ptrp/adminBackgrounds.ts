@@ -17,7 +17,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Dashboard Overview",
     group: "Core Workspace",
     defaultImage: "/admin-bg/dashboard.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(5,19,41,0.42) 0%, rgba(11,40,82,0.28) 55%, rgba(2,132,199,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(4,13,24,0.78) 0%, rgba(7,24,44,0.68) 55%, rgba(6,44,68,0.62) 100%)",
     caption: "Educator collaboration & programme telemetry workspace",
   },
   "teachers-hub": {
@@ -25,7 +25,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Teachers & Residents",
     group: "People",
     defaultImage: "/admin-bg/residents.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(6,34,56,0.42) 0%, rgba(14,74,94,0.28) 60%, rgba(15,118,110,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(4,16,28,0.78) 0%, rgba(8,36,48,0.68) 60%, rgba(10,56,58,0.62) 100%)",
     caption: "Resident teachers & primary students in active classroom work",
   },
   "leadership-hub": {
@@ -33,7 +33,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Leadership & Mentorship",
     group: "People",
     defaultImage: "/admin-bg/leadership.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(9,21,52,0.42) 0%, rgba(30,41,91,0.30) 60%, rgba(55,48,163,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(5,12,30,0.80) 0%, rgba(15,24,56,0.70) 60%, rgba(28,28,72,0.62) 100%)",
     caption: "Coordinators, mentors, stakeholders & coaching pairs",
   },
   "schools-hub": {
@@ -41,7 +41,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Schools & Cohorts",
     group: "Program",
     defaultImage: "/admin-bg/schools.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(6,40,34,0.42) 0%, rgba(12,74,62,0.28) 60%, rgba(2,132,199,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(4,18,22,0.80) 0%, rgba(8,40,38,0.68) 60%, rgba(6,42,64,0.62) 100%)",
     caption: "Partner model school campuses & annual residency cohorts",
   },
   "practices-hub": {
@@ -49,7 +49,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Best Practices & Impact",
     group: "Program",
     defaultImage: "/admin-bg/practices.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(7,30,61,0.42) 0%, rgba(15,61,104,0.28) 60%, rgba(2,132,199,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(5,15,32,0.80) 0%, rgba(10,36,64,0.68) 60%, rgba(8,52,82,0.62) 100%)",
     caption: "Innovative classroom teaching strategies & verified impact",
   },
   "website-hub": {
@@ -57,7 +57,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Website & News",
     group: "Public CMS",
     defaultImage: "/admin-bg/website.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(9,26,54,0.42) 0%, rgba(23,58,102,0.30) 60%, rgba(3,105,161,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(5,15,32,0.80) 0%, rgba(14,34,62,0.68) 60%, rgba(6,48,78,0.62) 100%)",
     caption: "Curriculum guides, news articles, partners & public pages",
   },
   "media-hub": {
@@ -65,7 +65,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Media, Gallery & Social",
     group: "Media Studio",
     defaultImage: "/admin-bg/media.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(12,21,50,0.42) 0%, rgba(30,42,90,0.30) 60%, rgba(2,132,199,0.22) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(7,13,30,0.80) 0%, rgba(16,26,58,0.68) 60%, rgba(8,46,74,0.62) 100%)",
     caption: "Batch photo uploads, albums, videos & social curation",
   },
   "admin-hub": {
@@ -73,7 +73,7 @@ export const ADMIN_PAGE_BACKGROUNDS: Record<string, AdminBgEntry> = {
     label: "Messages, Users & Settings",
     group: "Administration",
     defaultImage: "/admin-bg/system.svg",
-    overlayGradient: "linear-gradient(135deg, rgba(4,13,31,0.46) 0%, rgba(9,29,59,0.32) 60%, rgba(12,74,110,0.24) 100%)",
+    overlayGradient: "linear-gradient(135deg, rgba(4,10,22,0.84) 0%, rgba(7,20,40,0.74) 60%, rgba(8,42,64,0.64) 100%)",
     caption: "Inbox, user permissions, appearance, audit logs & settings",
   },
 };

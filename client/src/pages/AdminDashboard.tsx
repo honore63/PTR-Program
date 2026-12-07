@@ -1000,24 +1000,23 @@ export default function AdminDashboard() {
 
         <div className="admin-sidebar-bottom">
           {!sidebarCollapsed && (
-            <div className="mb-1 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-500/30 text-xs font-extrabold text-sky-200">
-                {(user.name || user.email || "A").slice(0, 2).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">{user.name || "Administrator"}</p>
-                <p className="truncate text-[10px] text-slate-300/80">{user.email}</p>
-              </div>
+            <div className="mb-1.5 rounded-2xl border border-indigo-400/20 bg-[#162040]/85 px-3 py-2.5 shadow-inner">
+              <p className="truncate text-xs font-extrabold text-white">{user.name || "Administrator"}</p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-300/80">{user.email}</p>
             </div>
           )}
-          <a href={import.meta.env.BASE_URL} className="admin-back-link">
-            <ArrowUp className="size-4 rotate-45 shrink-0" />
-            {!sidebarCollapsed && <span>View Public Site</span>}
-          </a>
-          <button type="button" className="admin-signout" onClick={() => logout()}>
-            <LogOut className="size-4 shrink-0" />
+          <button
+            type="button"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2 text-xs font-bold text-slate-200 transition hover:border-rose-400/35 hover:bg-rose-500/15 hover:text-rose-200"
+            onClick={() => logout()}
+          >
+            <LogOut className="size-3.5 shrink-0" />
             {!sidebarCollapsed && <span>Sign Out</span>}
           </button>
+          <a href={import.meta.env.BASE_URL} className="admin-back-link justify-center">
+            <ArrowUp className="size-3.5 rotate-45 shrink-0" />
+            {!sidebarCollapsed && <span>View Public Site</span>}
+          </a>
         </div>
       </aside>
 
@@ -1057,10 +1056,14 @@ export default function AdminDashboard() {
               {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
             </button>
 
-            <div className="hidden items-center gap-1.5 text-xs sm:flex">
-              <span className="font-semibold text-slate-400">{activeMeta.group}</span>
-              <ChevronRight className="size-3.5 text-slate-400" />
-              <span className="font-bold text-[#0b2347]">{activeMeta.title}</span>
+            <div className="hidden min-w-0 sm:block">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm font-extrabold text-white">{activeMeta.title}</span>
+                <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                  {isSuperAdmin ? "Super Admin" : isAdmin ? "Administrator" : "Editor"}
+                </span>
+              </div>
+              <p className="truncate text-[11px] text-slate-400">{activeMeta.subtitle}</p>
             </div>
           </div>
 
@@ -1072,11 +1075,11 @@ export default function AdminDashboard() {
                 type="search"
                 value={navSearch}
                 onChange={(e) => setNavSearch(e.target.value)}
-                placeholder="Jump to module…"
-                className="w-44 rounded-lg border border-slate-200 bg-white/90 py-1.5 pl-8 pr-3 text-xs outline-none focus:w-56 focus:border-[#0284c7] transition-all"
+                placeholder="Search workspace…"
+                className="w-44 rounded-xl border border-white/15 bg-white/[0.06] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-slate-400 outline-none focus:w-56 focus:border-sky-400/60 transition-all"
               />
               {navSearch.trim() && (
-                <div className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-white/15 bg-[#0b172c]/95 p-1.5 shadow-2xl backdrop-blur-xl">
                   {quickMatchTabs.length ? (
                     quickMatchTabs.slice(0, 8).map((item) => (
                       <button
@@ -1086,14 +1089,14 @@ export default function AdminDashboard() {
                           navigateTo(item.id);
                           setNavSearch("");
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-100 hover:bg-sky-500/15"
                       >
                         <span>{item.label}</span>
                         <span className="text-[10px] text-slate-400">{item.group}</span>
                       </button>
                     ))
                   ) : (
-                    <p className="p-2 text-xs text-slate-500">No matching modules.</p>
+                    <p className="p-2 text-xs text-slate-400">No matching modules.</p>
                   )}
                 </div>
               )}
@@ -1108,13 +1111,13 @@ export default function AdminDashboard() {
                   setNotifPopoverOpen(false);
                   setProfileMenuOpen(false);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b2347] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0284c7]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 shadow-xs transition hover:bg-cyan-500/25"
               >
                 <Plus className="size-3.5" />
                 <span className="hidden sm:inline">Quick Create</span>
               </button>
               {quickCreateOpen && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
+                <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-white/15 bg-[#0b172c]/95 p-1.5 shadow-2xl backdrop-blur-xl">
                   <p className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                     Create or Upload
                   </p>
@@ -1135,9 +1138,9 @@ export default function AdminDashboard() {
                           navigateTo(item.id);
                           setQuickCreateOpen(false);
                         }}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-100 hover:bg-sky-500/15"
                       >
-                        <Plus className="size-3.5 text-[#0284c7]" />
+                        <Plus className="size-3.5 text-cyan-300" />
                         <span>{item.label}</span>
                       </button>
                     ))}
@@ -1202,15 +1205,10 @@ export default function AdminDashboard() {
                 }}
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 py-1 pl-1.5 pr-3 text-[11px] font-bold text-[#0b2347] shadow-2xs transition hover:border-[#0284c7]"
+                className="inline-flex size-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08] text-xs font-extrabold text-white shadow-2xs transition hover:border-sky-400/50"
+                title={user.name || user.email || "Profile"}
               >
-                <span className="flex size-6 items-center justify-center rounded-full bg-[#0b2347] text-[10px] font-extrabold text-[#7dd3fc]">
-                  {(user.name || user.email || "U").trim().charAt(0).toUpperCase()}
-                </span>
-                <span className="hidden max-w-[140px] truncate sm:inline">{user.name || user.email}</span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                  {isSuperAdmin ? "Super Admin" : isAdmin ? "Admin" : "Editor"}
-                </span>
+                {(user.name || user.email || "U").trim().slice(0, 2).toUpperCase()}
               </button>
 
               {profileMenuOpen && (
@@ -1261,7 +1259,9 @@ export default function AdminDashboard() {
         {/* Page Section Header */}
         <div className="admin-header no-print">
           <div>
-            <p className="eyebrow text-[#0284c7]">{activeMeta.group}</p>
+            <span className="inline-flex items-center rounded-full border border-cyan-400/35 bg-cyan-500/12 px-3 py-0.5 text-[11px] font-bold text-cyan-300">
+              PTR Alumni Network · {activeMeta.group}
+            </span>
             <h1>{activeMeta.title}</h1>
             <p>{activeMeta.subtitle}</p>
           </div>
@@ -1270,14 +1270,14 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => navigateTo("appearance")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#0b2347] shadow-2xs transition hover:border-[#0284c7] hover:text-[#0284c7]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2 text-xs font-bold text-slate-100 backdrop-blur-md transition hover:border-cyan-400/50 hover:bg-white/[0.14]"
               >
-                <Sparkles className="size-3.5 text-[#0284c7]" /> Page Background
+                <Sparkles className="size-3.5 text-cyan-300" /> Page Background
               </button>
             )}
             <a
               href={import.meta.env.BASE_URL}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-[#0284c7] hover:text-[#0284c7]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3.5 py-2 text-xs font-bold text-slate-200 backdrop-blur-md transition hover:border-cyan-400/50 hover:text-white"
             >
               Public Site <ArrowUp className="size-3.5 rotate-45" />
             </a>
@@ -1286,7 +1286,7 @@ export default function AdminDashboard() {
 
         {/* Workspace Glass Sub-Tabs Bar */}
         {activeHubSubTabs.length > 1 && (
-          <div className="no-print mx-[clamp(16px,3vw,36px)] mt-2 flex flex-wrap gap-1.5 rounded-2xl border border-white/40 bg-white/65 p-1.5 shadow-sm backdrop-blur-lg">
+          <div className="no-print mx-[clamp(8px,1.4vw,18px)] mt-3 flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-[#0b1628]/75 p-1.5 shadow-lg backdrop-blur-xl">
             {activeHubSubTabs.map((sub) => (
               <button
                 key={sub.id}
@@ -1294,8 +1294,8 @@ export default function AdminDashboard() {
                 onClick={() => setTab(sub.id)}
                 className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                   tab === sub.id
-                    ? "bg-[#0b2347] text-white shadow-sm"
-                    : "text-slate-700 hover:bg-white/80 hover:text-[#0284c7]"
+                    ? "border border-cyan-400/40 bg-cyan-500/20 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
                 {sub.label}

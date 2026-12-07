@@ -87,8 +87,8 @@ export default function BestPracticeDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center bg-[#f5f9fc]">
-        <Loader2 className="mr-2 size-6 animate-spin text-[#0098d9]" /> Loading best practice...
+      <div className="flex min-h-[60vh] items-center justify-center bg-[#f5f9fc]" aria-label="Loading">
+        <Loader2 className="size-7 animate-spin text-[#0098d9]" />
       </div>
     );
   }

@@ -1,8 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, ChevronRight, Globe2, Menu, ShieldCheck, UserCheck, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu, ShieldCheck, UserCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { copy, languageOptions, navItems, type Language } from "@/data/ptrp";
+import { copy, navItems, type Language } from "@/data/ptrp";
 import { queryKeys, useApiQuery } from "@/lib/api";
 import { BrandMark } from "./BrandMark";
 
@@ -13,20 +13,17 @@ type NavigationSection = { root: NavigationRecord; children: NavigationRecord[] 
 
 type SiteNavProps = {
   language: Language;
-  onLanguageChange?: (language: Language) => void;
   settings?: Record<string, string>;
 };
 
-export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavProps) {
+export function SiteNav({ language, settings = {} }: SiteNavProps) {
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [langOpen, setLangOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [location] = useLocation();
   const moreRef = useRef<HTMLDivElement>(null);
-  const langRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   const t = copy[language];
   const navigationQuery = useApiQuery<NavigationRecord[]>(queryKeys.publicNavigation, "navigation");
@@ -79,7 +76,6 @@ export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavPr
   useEffect(() => {
     setOpen(false);
     setMoreOpen(false);
-    setLangOpen(false);
     setMobileMoreOpen(false);
     setExpandedSection(null);
   }, [location]);
@@ -87,12 +83,10 @@ export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavPr
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
       if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
-      if (langRef.current && !langRef.current.contains(event.target as Node)) setLangOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMoreOpen(false);
-        setLangOpen(false);
         setMobileMoreOpen(false);
         setOpen(false);
       }
@@ -104,8 +98,6 @@ export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavPr
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
-
-  const currentLangOption = languageOptions.find((opt) => opt.code === language) ?? languageOptions[0];
 
   return (
     <header className={`site-nav ${scrolled ? "site-nav-scrolled" : ""}`} aria-label={settings.siteName || "PTR Alumni Network"}>
@@ -219,61 +211,6 @@ export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavPr
 
         {/* Right actions (desktop, clean MINEDUC utility bar) */}
         <div className="hidden shrink-0 items-center gap-3 min-[1280px]:flex">
-          {onLanguageChange && (
-            <div ref={langRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setLangOpen((v) => !v)}
-                aria-label={`Language: ${currentLangOption.label}`}
-                aria-expanded={langOpen}
-                aria-haspopup="listbox"
-                className="inline-flex h-8 items-center gap-1.5 px-2 text-xs font-medium text-[#4b5563] transition hover:text-[#111827]"
-              >
-                <Globe2 className="size-3.5 text-[#0098d9]" />
-                <span>{currentLangOption.label}</span>
-                <ChevronDown className={`size-3 transition-transform ${langOpen ? "rotate-180" : ""}`} />
-              </button>
-              <AnimatePresence>
-                {langOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
-                    role="listbox"
-                    aria-label="Select interface language"
-                  >
-                    {languageOptions.map((option) => {
-                      const selected = option.code === language;
-                      return (
-                        <button
-                          key={option.code}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          onClick={() => {
-                            onLanguageChange(option.code);
-                            setLangOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-bold transition ${
-                            selected ? "bg-[#0098d9]/10 text-[#0284c7]" : "text-[#111827] hover:bg-slate-100"
-                          }`}
-                        >
-                          <span>{option.label}</span>
-                          <span className="text-[0.65rem] uppercase tracking-wider text-slate-400">{option.shortLabel}</span>
-                        </button>
-                      );
-                    })}
-                    <p className="mt-1.5 border-t border-slate-100 px-2.5 pt-2 text-[0.65rem] leading-relaxed text-slate-500">
-                      {t.nav.languageNote}
-                    </p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-          <span className="h-4 w-px bg-slate-300" aria-hidden="true" />
           <Link
             href="/admin"
             className="inline-flex items-center gap-1.5 text-[0.72rem] font-extrabold uppercase tracking-[0.06em] text-[#111827] transition hover:text-[#0098d9]"
@@ -291,24 +228,6 @@ export function SiteNav({ language, onLanguageChange, settings = {} }: SiteNavPr
 
         {/* Mobile toggle */}
         <div className="flex items-center gap-2 min-[1280px]:!hidden">
-          {onLanguageChange && (
-            <div className="flex items-center rounded-lg border border-[#0b2347]/12 bg-white/85 p-0.5">
-              {languageOptions.map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => onLanguageChange(opt.code)}
-                  aria-label={opt.label}
-                  aria-pressed={language === opt.code}
-                  className={`rounded-md px-2 py-1 text-[0.65rem] font-extrabold transition ${
-                    language === opt.code ? "bg-[#0b2347] text-white" : "text-slate-600 hover:text-[#0b2347]"
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              ))}
-            </div>
-          )}
           <button
             type="button"
             className="icon-button"

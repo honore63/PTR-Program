@@ -69,7 +69,7 @@ export const serveUploadedBlob = asyncHandler(async (req: Request, res: Response
 export function createPublicRouter(): Router {
   const router = Router();
 
-  // Health check
+  // Health check (private infrastructure details omitted)
   router.get(
     "/health",
     asyncHandler(async (_req, res) => {
@@ -78,17 +78,14 @@ export function createPublicRouter(): Router {
         res.status(200).json({
           status: "ok",
           ok: true,
-          database: "connected",
-          provider: "neon-postgresql",
           timestamp: new Date().toISOString(),
         });
       } catch (err) {
-        console.error("PTRP health check DB error:", err);
+        console.error("PTRP health check error:", err);
         res.status(503).json({
           status: "degraded",
           ok: false,
-          database: "disconnected",
-          message: "Database service unavailable.",
+          message: "Service temporarily unavailable.",
         });
       }
     }),

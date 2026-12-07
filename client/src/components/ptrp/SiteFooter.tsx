@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   AtSign,
   Facebook,
-  Globe2,
   Instagram,
   Linkedin,
   Mail,
@@ -15,7 +14,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { Link } from "wouter";
-import { brand, copy, languageOptions, socialLinks, type Language } from "@/data/ptrp";
+import { brand, copy, socialLinks, type Language } from "@/data/ptrp";
 import { BrandMark } from "./BrandMark";
 import { toast } from "sonner";
 import { queryKeys, useApiQuery } from "@/lib/api";
@@ -52,11 +51,10 @@ const currentYear = new Date().getFullYear();
 
 type SiteFooterProps = {
   language: Language;
-  onLanguageChange?: (language: Language) => void;
   settings: Record<string, string>;
 };
 
-export function SiteFooter({ language, onLanguageChange, settings }: SiteFooterProps) {
+export function SiteFooter({ language, settings }: SiteFooterProps) {
   const t = copy[language];
   const { data: managedNavigation } = useApiQuery<
     Array<{ id: number; label: string; href: string; parentId: number | null }>
@@ -253,24 +251,6 @@ export function SiteFooter({ language, onLanguageChange, settings }: SiteFooterP
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs">
-            {onLanguageChange && (
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1">
-                <Globe2 className="size-3.5 text-[#38bdf8]" />
-                {languageOptions.map((opt) => (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => onLanguageChange(opt.code)}
-                    aria-pressed={language === opt.code}
-                    className={`rounded px-1.5 py-0.5 text-[0.68rem] font-bold transition ${
-                      language === opt.code ? "bg-[#0098d9] text-white" : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    {opt.shortLabel}
-                  </button>
-                ))}
-              </div>
-            )}
             <Link href="/about" className="footer-link text-xs">
               {t.footer.privacy}
             </Link>

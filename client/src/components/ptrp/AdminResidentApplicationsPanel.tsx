@@ -664,7 +664,7 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
             </div>
 
             {detailQuery.isLoading || !detail ? (
-              <div className="flex items-center justify-center py-16 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading details...</div>
+              <div className="flex items-center justify-center py-16 text-[#38bdf8]" aria-label="Loading"><Loader2 className="size-5 animate-spin" /></div>
             ) : (
               <div className="mt-5 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">

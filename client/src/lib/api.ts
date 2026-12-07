@@ -138,6 +138,56 @@ export async function apiRequest<T>(
   return payload as T;
 }
 
+const CACHE_PREFIX = "ptrp_cache_v1:";
+const PUBLIC_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function isCacheablePublicPath(path: string): boolean {
+  return (
+    !path.startsWith("admin/") &&
+    !path.startsWith("resident-portal/") &&
+    !path.startsWith("auth/") &&
+    !path.startsWith("forms/")
+  );
+}
+
+function readCachedResponse<T>(path: string): { data: T; updatedAt: number } | null {
+  if (typeof window === "undefined" || !isCacheablePublicPath(path)) return null;
+  try {
+    const raw = window.localStorage.getItem(`${CACHE_PREFIX}${path}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: T; updatedAt?: number };
+    if (!parsed || typeof parsed.updatedAt !== "number" || !("data" in parsed)) return null;
+    if (Date.now() - parsed.updatedAt > PUBLIC_CACHE_TTL_MS) return null;
+    return { data: parsed.data as T, updatedAt: parsed.updatedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedResponse<T>(path: string, data: T): void {
+  if (typeof window === "undefined" || !isCacheablePublicPath(path)) return;
+  try {
+    window.localStorage.setItem(
+      `${CACHE_PREFIX}${path}`,
+      JSON.stringify({ data, updatedAt: Date.now() }),
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 export function useApiQuery<T>(key: readonly unknown[], path: string, enabled = true) {
-  return useQuery<T>({ queryKey: key, queryFn: () => apiRequest<T>(path), enabled });
+  const cached = isCacheablePublicPath(path) ? readCachedResponse<T>(path) : null;
+  return useQuery<T>({
+    queryKey: key,
+    queryFn: async () => {
+      const data = await apiRequest<T>(path);
+      writeCachedResponse(path, data);
+      return data;
+    },
+    initialData: cached?.data,
+    initialDataUpdatedAt: cached?.updatedAt,
+    staleTime: isCacheablePublicPath(path) ? 5 * 60 * 1000 : 60 * 1000,
+    enabled,
+  });
 }

@@ -111,7 +111,7 @@ export function createNeonApp() {
       next();
     } catch (err) {
       console.error("Neon schema bootstrap failed:", err);
-      res.status(503).json({ error: "Database service temporarily unavailable." });
+      res.status(503).json({ error: "Service temporarily unavailable." });
     }
   });
 

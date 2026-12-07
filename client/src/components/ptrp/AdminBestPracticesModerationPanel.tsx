@@ -290,7 +290,7 @@ export function AdminBestPracticesModerationPanel() {
       ) : (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           {loadingComments ? (
-            <div className="flex items-center justify-center py-10 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading comments...</div>
+            <div className="flex items-center justify-center py-10 text-[#38bdf8]" aria-label="Loading"><Loader2 className="size-5 animate-spin" /></div>
           ) : comments.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">No resident discussion comments yet.</p>
           ) : (

@@ -55,16 +55,7 @@ const pageTitles: Record<string, string> = {
   "/404": "Page Not Found",
 };
 
-const LANG_STORAGE_KEY = "ptrp-language";
-
 function readInitialLanguage(): Language {
-  if (typeof window === "undefined") return "en";
-  try {
-    const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (stored === "en" || stored === "rw" || stored === "fr") return stored;
-  } catch {
-    /* ignore storage restrictions */
-  }
   return "en";
 }
 
@@ -108,7 +99,7 @@ function PageMeta({ language }: { language: Language }) {
       : meta?.description ?? "The official digital community for the Primary Teacher Residency Program (PTRP) in Rwanda.";
     const resolvedDescription = settings.metaDescription || cmsPage?.summary || description;
     document.title = title;
-    document.documentElement.lang = language === "fr" ? "fr" : language === "rw" ? "rw" : "en";
+    document.documentElement.lang = "en";
 
     const robots = document.querySelector('meta[name="robots"]') ?? document.createElement("meta");
     robots.setAttribute("name", "robots");
@@ -196,19 +187,10 @@ function CmsPageRoute({ slug, fallback }: { slug: string; fallback: React.ReactN
 
 function AppFrame() {
   const [location] = useLocation();
-  const [language, setLanguage] = useState<Language>(readInitialLanguage);
+  const [language] = useState<Language>(readInitialLanguage);
   const { data: settingsData } = useApiQuery<Record<string, string> | null>(queryKeys.publicSettings, "settings");
   const settings = settingsData ?? {};
   const isStandaloneRoute = location.startsWith("/admin") || location.startsWith("/portal");
-
-  const handleLanguageChange = (next: Language) => {
-    setLanguage(next);
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, next);
-    } catch {
-      /* ignore storage restrictions */
-    }
-  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -230,9 +212,9 @@ function AppFrame() {
   return (
     <>
       <PageMeta language={language} />
-      {!isStandaloneRoute && <SiteNav language={language} onLanguageChange={handleLanguageChange} settings={settings} />}
+      {!isStandaloneRoute && <SiteNav language={language} settings={settings} />}
       <Router language={language} />
-      {!isStandaloneRoute && <SiteFooter language={language} onLanguageChange={handleLanguageChange} settings={settings} />}
+      {!isStandaloneRoute && <SiteFooter language={language} settings={settings} />}
     </>
   );
 }

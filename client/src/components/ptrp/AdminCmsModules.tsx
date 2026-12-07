@@ -179,7 +179,7 @@ export function PartnersManager() {
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12 text-slate-500">
-          <Loader2 className="mr-2 size-5 animate-spin" /> Loading partners...
+          <Loader2 className="size-5 animate-spin text-[#38bdf8]" aria-label="Loading" />
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -500,7 +500,7 @@ export function ResourcesManager() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading resources...</div>
+        <div className="flex items-center justify-center py-12 text-[#38bdf8]" aria-label="Loading"><Loader2 className="size-5 animate-spin" /></div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
           <table className="w-full text-left text-sm">

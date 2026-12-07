@@ -1668,12 +1668,12 @@ function OverviewPanel({ stats, recentUpdates, messages, unreadMessagesCount, me
         ))}
       </div>
 
-      {/* Live Database Metrics Chart */}
+      {/* Live Platform Metrics Chart */}
       <section className="admin-panel">
         <div className="admin-panel-heading">
           <div>
-            <p className="eyebrow text-[#0284c7]">Live Database Telemetry</p>
-            <h3>Database Content &amp; Activity Overview</h3>
+            <p className="eyebrow text-[#0284c7]">Live Platform Telemetry</p>
+            <h3>Content &amp; Activity Overview</h3>
           </div>
           <span className="admin-status admin-status-published">
             {stats?.publishedCount ?? 0} Published Records
@@ -1718,7 +1718,7 @@ function OverviewPanel({ stats, recentUpdates, messages, unreadMessagesCount, me
           <div className="admin-panel-heading">
             <div>
               <p className="eyebrow text-[#0284c7]">Content Health</p>
-              <h3>Recent Database Updates</h3>
+              <h3>Recent Platform Updates</h3>
             </div>
             <span className="admin-status admin-status-draft">Attention: {stats?.attentionCount ?? 0}</span>
           </div>
@@ -1742,7 +1742,7 @@ function OverviewPanel({ stats, recentUpdates, messages, unreadMessagesCount, me
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={3} className="admin-empty">No recent database updates recorded.</td>
+                    <td colSpan={3} className="admin-empty">No recent updates recorded.</td>
                   </tr>
                 )}
               </tbody>
@@ -1802,7 +1802,7 @@ function OverviewPanel({ stats, recentUpdates, messages, unreadMessagesCount, me
           </button>
         </div>
         {mediaRows.length === 0 ? (
-          <p className="admin-muted py-6 text-center">No uploaded media files in database storage yet.</p>
+          <p className="admin-muted py-6 text-center">No uploaded media files in storage yet.</p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {mediaRows.slice(0, 4).map((m: any) => (
@@ -1929,7 +1929,9 @@ function ContactMessagesPanel({ messages, loading, error, onRead, onRetry, onDel
         </div>
 
         {loading ? (
-          <p className="admin-muted py-8 text-center">Loading messages…</p>
+          <div className="flex items-center justify-center py-8 text-[#38bdf8]" aria-label="Loading">
+            <Loader2 className="size-5 animate-spin" />
+          </div>
         ) : error ? (
           <p role="alert" className="py-6 text-sm text-rose-700">
             {error instanceof Error ? error.message : "Could not load messages."}
@@ -2502,7 +2504,7 @@ function BannerManager({
       <ConfirmDialog
         open={confirmResetOpen}
         title="Reset page banner to PTRP default?"
-        description={`Remove the custom database banner override for "${selectedPage.label}" and restore the bundled PTRP photography?`}
+        description={`Remove the custom banner override for "${selectedPage.label}" and restore the bundled PTRP photography?`}
         confirmLabel="Reset Banner"
         tone="warning"
         loading={deleting}

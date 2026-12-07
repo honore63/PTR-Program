@@ -22,12 +22,10 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/api";
 
-export type Language = "en" | "rw" | "fr";
+export type Language = "en";
 
 export const languageOptions: Array<{ code: Language; label: string; shortLabel: string }> = [
   { code: "en", label: "English", shortLabel: "EN" },
-  { code: "rw", label: "Ikinyarwanda", shortLabel: "RW" },
-  { code: "fr", label: "Français", shortLabel: "FR" },
 ];
 
 export const brand = {
@@ -480,7 +478,7 @@ export const copy = {
       login: "Portal Sign In",
       menu: "Open navigation",
       close: "Close navigation",
-      languageNote: "Navigation, home hero, and footer copy are available in English, Kinyarwanda, and French.",
+      languageNote: "Interface language: English.",
     },
     hero: {
       eyebrow: "PTR Alumni Network · Rwanda",
@@ -494,50 +492,6 @@ export const copy = {
       description: "The alumni network of the Primary Teacher Residency Program (PTRP), connecting resident teachers and model schools across Rwanda.",
       privacy: "Privacy policy",
       terms: "Terms of use",
-      copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
-    },
-  },
-  rw: {
-    nav: {
-      login: "Injira muri Portal",
-      menu: "Fungura ibikubiyemo",
-      close: "Funga ibikubiyemo",
-      languageNote: "Ibice by'ibanze (ibikubiyemo, intangiriro n'impera y'urubuga) biri mu Kinyarwanda; ibindi bice biri mu Cyongereza.",
-    },
-    hero: {
-      eyebrow: "PTR Alumni Network · Rwanda",
-      title: "Kwizihiza Ubuhanga mu Burezi bw'Abarimu",
-      body: "Urusobe rw'abarangije Gahunda y'Abarezi bigisha mu mashuri (PTRP), bakorana mu guteza imbere ireme ry'uburezi bw'ibanze mu Rwanda.",
-      primary: "Injira mu Rusobe",
-      secondary: "Reba Inkuru Yacu",
-      note: "Inspire, Educate and Empower.",
-    },
-    footer: {
-      description: "Urusobe rw'abarangije Gahunda y'Abarezi bigisha mu mashuri (PTRP), buhuza abarezi n'amashuri y'intangarugero mu Rwanda.",
-      privacy: "Amabwiriza y'ibanga",
-      terms: "Amategeko yo gukoresha",
-      copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
-    },
-  },
-  fr: {
-    nav: {
-      login: "Connexion Portail",
-      menu: "Ouvrir la navigation",
-      close: "Fermer la navigation",
-      languageNote: "La navigation, l'accueil principal et le pied de page sont traduits ; le reste du contenu demeure en anglais.",
-    },
-    hero: {
-      eyebrow: "PTR Alumni Network · Rwanda",
-      title: "Célébrer l'excellence dans la formation des enseignants",
-      body: "Le réseau des anciens du Programme de résidence des enseignants du primaire (PTRP), uni pour une éducation primaire de qualité au Rwanda.",
-      primary: "Rejoindre le réseau",
-      secondary: "Voir notre histoire",
-      note: "Inspire, Educate and Empower.",
-    },
-    footer: {
-      description: "Le réseau des anciens du Programme de résidence des enseignants du primaire (PTRP), reliant les enseignants résidents et les écoles modèles au Rwanda.",
-      privacy: "Politique de confidentialité",
-      terms: "Conditions d'utilisation",
       copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
     },
   },

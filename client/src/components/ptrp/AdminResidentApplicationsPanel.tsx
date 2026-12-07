@@ -4,12 +4,16 @@ import { toast } from "sonner";
 import {
   Ban,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   Eye,
   FileText,
   History,
   KeyRound,
+  LayoutGrid,
+  List,
   Loader2,
   MessageSquarePlus,
   Pencil,
@@ -27,6 +31,7 @@ import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
 import { AdminPreviewModal, type AdminPreviewPayload } from "@/components/ptrp/AdminPreviewModal";
 import { AccountLinkModal, type LinkableProfileRef } from "@/components/ptrp/AdminPeopleHub";
 import { MediaUploadField } from "@/components/ptrp/MediaUploadField";
+import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
 import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 
@@ -100,6 +105,9 @@ export function AdminResidentApplicationsPanel() {
   const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkableProfileRef | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
   const [residentForm, setResidentForm] = useState({
     id: 0,
     fullName: "",
@@ -250,6 +258,13 @@ export function AdminResidentApplicationsPanel() {
     });
   }, [apps, statusFilter, schoolFilter, search]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedApps = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage],
+  );
+
   const detail = detailQuery.data;
 
   return (
@@ -311,10 +326,93 @@ export function AdminResidentApplicationsPanel() {
           <option value="all">All Model Schools</option>
           {schools.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
+        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${viewMode === "table" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"}`}
+            aria-label="Table view"
+          >
+            <List className="size-3.5" /> Table
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("cards")}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${viewMode === "cards" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"}`}
+            aria-label="Card view"
+          >
+            <LayoutGrid className="size-3.5" /> Cards
+          </button>
+        </div>
       </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading resident applications...</div>
+      ) : viewMode === "cards" ? (
+        <div className="space-y-4">
+          {pagedApps.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/85 p-10 text-center text-sm text-slate-500">
+              No resident applications match the selected filters.
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {pagedApps.map((app) => (
+                <article
+                  key={app.id}
+                  className="flex flex-col justify-between rounded-2xl border border-white/60 bg-white/88 p-4 shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div>
+                    {app.photoUrl ? (
+                      <HoverPreviewImage
+                        src={app.photoUrl}
+                        alt={`Portrait of ${app.fullName}`}
+                        aspectClassName="aspect-[16/10]"
+                        objectPosition="center 20%"
+                      />
+                    ) : (
+                      <div className="flex aspect-[16/10] items-center justify-center rounded-xl bg-gradient-to-br from-[#0b2347] to-[#0284c7] text-lg font-extrabold text-sky-200">
+                        {app.fullName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="mt-3 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="truncate font-display text-base font-extrabold text-[#0b2347]">{app.fullName}</h4>
+                        <p className="truncate text-xs font-semibold text-[#0284c7]">
+                          {app.position || "Resident Teacher"} · {app.modelSchool || "School pending"}
+                        </p>
+                      </div>
+                      {statusPill(app.status)}
+                    </div>
+                    <p className="mt-1 truncate text-xs text-slate-500">{app.email}</p>
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                      {app.bio || app.bestPractice || `${app.cohort || "Cohort 1"} · ${app.district || "Rwanda"}`}
+                    </p>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+                    <button type="button" onClick={() => setSelectedId(app.id)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
+                      Inspect
+                    </button>
+                    <button type="button" onClick={() => openResidentForm(app)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
+                      Edit
+                    </button>
+                    {(app.status === "pending" || app.status === "under_review") && (
+                      <button type="button" onClick={() => decisionMut.mutate({ id: app.id, action: "approve" })} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700">
+                        Approve
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewItem({ kind: "profile", title: app.fullName, subtitle: [app.position || "Resident Teacher", app.modelSchool].filter(Boolean).join(" · "), badge: app.cohort || "PTRP Resident", status: app.status, imageUrl: app.photoUrl || undefined, summary: app.bio || undefined, email: app.email, phone: app.phone || undefined, location: [app.district, app.sector].filter(Boolean).join(", ") })}
+                      className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-[#0284c7] hover:bg-sky-50"
+                    >
+                      Preview
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
           <table className="w-full text-left text-sm">
@@ -329,7 +427,7 @@ export function AdminResidentApplicationsPanel() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((app) => (
+              {pagedApps.map((app) => (
                 <tr key={app.id} className="hover:bg-slate-50/60">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
@@ -450,11 +548,38 @@ export function AdminResidentApplicationsPanel() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {pagedApps.length === 0 && (
                 <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No resident applications match the selected filters.</td></tr>
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-2.5 text-xs font-semibold text-slate-600">
+          <span>
+            Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} residents
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 disabled:opacity-45"
+            >
+              <ChevronLeft className="size-3.5" /> Prev
+            </button>
+            <span className="px-2 font-bold text-[#0b2347]">Page {safePage} of {totalPages}</span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 disabled:opacity-45"
+            >
+              Next <ChevronRight className="size-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

@@ -1372,12 +1372,12 @@ textarea:focus-visible {
 
 .admin-stat,
 .admin-panel {
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.52);
   border-radius: 1.15rem;
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(18px) saturate(165%);
   -webkit-backdrop-filter: blur(18px) saturate(165%);
-  box-shadow: 0 14px 36px -14px rgba(7, 25, 53, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  box-shadow: 0 14px 36px -14px rgba(7, 25, 53, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .admin-stat {
@@ -2526,5 +2526,14 @@ main > section[class*="py-"] {
   .a4-section-header {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-app,
+  .admin-nav button,
+  .admin-stat-card,
+  .admin-bg-image {
+    transition: none !important;
   }
 }

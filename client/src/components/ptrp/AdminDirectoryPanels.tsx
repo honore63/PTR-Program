@@ -1,9 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   KeyRound,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Search,
@@ -16,6 +20,7 @@ import { apiRequest } from "@/lib/api";
 import { residentTeacherPhotoUrl } from "@/data/ptrp";
 import { AdminPreviewModal, type AdminPreviewPayload } from "./AdminPreviewModal";
 import { AccountLinkModal, type LinkableProfileRef } from "./AdminPeopleHub";
+import { HoverPreviewImage } from "./HoverPreviewImage";
 import { ConfirmDialog } from "./DesignSystem";
 import { MediaUploadField } from "./MediaUploadField";
 import { PublicImage } from "./PublicImage";
@@ -1810,6 +1815,9 @@ export function TeamManager({
   const [linkTarget, setLinkTarget] = useState<LinkableProfileRef | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [page, setPage] = useState(1);
+  const teamPageSize = 12;
   const organizations = role === "coordinator" ? ["TTC De La Salle Byumba", "TTC Save", "SAVE", "PTRP Secretariat"] : ["De La Salle", "TTC Save", "SAVE", "Model School"];
 
   const uploadPhoto = async (file: File) => {
@@ -1918,6 +1926,10 @@ export function TeamManager({
     const matchesStatus = statusFilter === "all" || row.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  const totalTeamPages = Math.max(1, Math.ceil(filteredRows.length / teamPageSize));
+  const safeTeamPage = Math.min(page, totalTeamPages);
+  const pagedTeamRows = filteredRows.slice((safeTeamPage - 1) * teamPageSize, safeTeamPage * teamPageSize);
 
   return (
     <div className="admin-content">
@@ -2099,8 +2111,122 @@ export function TeamManager({
               <option value="unpublished">Unpublished</option>
               <option value="archived">Archived</option>
             </select>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold ${viewMode === "table" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"}`}
+                aria-label="Table view"
+              >
+                <List className="size-3.5" /> Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold ${viewMode === "cards" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"}`}
+                aria-label="Cards view"
+              >
+                <LayoutGrid className="size-3.5" /> Cards
+              </button>
+            </div>
           </div>
         </div>
+        {viewMode === "cards" ? (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pagedTeamRows.length ? (
+              pagedTeamRows.map((row: any) => (
+                <article key={row.id} className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md">
+                  <div>
+                    {row.photoUrl ? (
+                      <HoverPreviewImage
+                        src={row.photoUrl}
+                        alt={`Portrait of ${row.fullName}`}
+                        aspectClassName="aspect-[16/10]"
+                        objectPosition="center 20%"
+                      />
+                    ) : (
+                      <div className="flex aspect-[16/10] items-center justify-center rounded-xl bg-gradient-to-br from-[#0b2347] to-[#0284c7] text-lg font-extrabold text-sky-200">
+                        {String(row.fullName || "PT").slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="mt-3 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="truncate font-display text-base font-extrabold text-[#0b2347]">{row.fullName}</h4>
+                        <p className="truncate text-xs font-semibold text-[#0284c7]">
+                          {row.position || (role === "coordinator" ? "Programme Coordinator" : "Program Mentor")}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">{row.organization}{row.schoolName ? ` · ${row.schoolName}` : ""}</p>
+                      </div>
+                      <span className={`admin-status ${row.status === "published" || row.status === "approved" ? "admin-status-published" : "admin-status-draft"}`}>
+                        {row.status}
+                      </span>
+                    </div>
+                    {row.bio && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">{row.bio}</p>}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      className="admin-table-action"
+                      onClick={() =>
+                        setPreviewItem({
+                          kind: "profile",
+                          title: row.fullName,
+                          subtitle: [row.position, row.organization].filter(Boolean).join(" · "),
+                          badge: role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor",
+                          status: row.status,
+                          imageUrl: row.photoUrl,
+                          summary: row.bio,
+                          body: row.responsibilities || row.achievements,
+                          email: row.email,
+                          phone: row.phone,
+                          location: row.district,
+                        })
+                      }
+                    >
+                      <Eye className="size-3.5" /> Preview
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-table-action"
+                      onClick={() =>
+                        setForm({
+                          id: row.id,
+                          fullName: row.fullName,
+                          position: row.position ?? "",
+                          organization: row.organization,
+                          district: row.district ?? "",
+                          schoolName: row.schoolName ?? "",
+                          email: row.email ?? "",
+                          phone: row.phone ?? "",
+                          photoUrl: row.photoUrl ?? "",
+                          bio: row.bio ?? "",
+                          responsibilities: row.responsibilities ?? "",
+                          expertise: row.expertise ?? "",
+                          achievements: row.achievements ?? "",
+                          appointmentPeriod: row.appointmentPeriod ?? "",
+                          displayOrder: Number(row.displayOrder) || 0,
+                          isVisible: Boolean(Number(row.isVisible)),
+                          status: row.status,
+                        })
+                      }
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-table-action"
+                      onClick={() => toggleStatus(row, row.status === "published" ? "unpublished" : "published")}
+                    >
+                      {row.status === "published" ? "Unpublish" : "Publish"}
+                    </button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <p className="admin-empty sm:col-span-2 lg:col-span-3">No {role} records match this filter.</p>
+            )}
+          </div>
+        ) : (
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
@@ -2114,12 +2240,23 @@ export function TeamManager({
               </tr>
             </thead>
             <tbody>
-              {filteredRows.length ? (
-                filteredRows.map((row: any) => (
+              {pagedTeamRows.length ? (
+                pagedTeamRows.map((row: any) => (
                   <tr key={row.id}>
                     <td>
-                      <strong>{row.fullName}</strong>
-                      <span>{[row.position, row.district, row.email].filter(Boolean).join(" · ") || row.organization}</span>
+                      <div className="flex items-center gap-2.5">
+                        {row.photoUrl ? (
+                          <PublicImage src={row.photoUrl} alt={row.fullName} objectPosition="center 20%" className="size-9 shrink-0 rounded-full border border-slate-200 object-cover" />
+                        ) : (
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[11px] font-extrabold text-[#0284c7]">
+                            {String(row.fullName || "PT").slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <strong>{row.fullName}</strong>
+                          <span>{[row.position, row.district, row.email].filter(Boolean).join(" · ") || row.organization}</span>
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <strong>{row.organization}</strong>
@@ -2250,6 +2387,20 @@ export function TeamManager({
             </tbody>
           </table>
         </div>
+        )}
+        {totalTeamPages > 1 && (
+          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-600">
+            <span>Page {safeTeamPage} of {totalTeamPages} ({filteredRows.length} total)</span>
+            <div className="flex items-center gap-1.5">
+              <button type="button" disabled={safeTeamPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 disabled:opacity-45">
+                <ChevronLeft className="size-3.5" /> Prev
+              </button>
+              <button type="button" disabled={safeTeamPage >= totalTeamPages} onClick={() => setPage((p) => Math.min(totalTeamPages, p + 1))} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 disabled:opacity-45">
+                Next <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -146,41 +146,54 @@ export function AdminDashboardCharts({
 
   return (
     <div className="admin-content">
-      {/* Executive Welcome Glass Strip */}
-      <section className="admin-panel flex flex-wrap items-center justify-between gap-4 border border-white/50 bg-gradient-to-r from-[#071935]/90 via-[#0e325c]/85 to-[#0284c7]/80 p-5 text-white">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
-            <Sparkles className="size-3" /> PTRP Executive Command Centre
-          </span>
-          <h2 className="font-display text-xl font-extrabold tracking-tight text-white">
-            Welcome back{userName ? `, ${userName}` : ""} — Live Network Operations
-          </h2>
-          <p className="max-w-2xl text-xs text-slate-200/90">
-            Monitor resident registrations, cohorts, school placements, mentorship pairings, public CMS articles, and stakeholder access from one unified portal.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate("resident-teachers")}
-            className="rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#0b2347] shadow-sm transition hover:bg-sky-50"
-          >
-            Review Applications ({kpis.pendingApplications ?? 0})
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate("mentorships")}
-            className="rounded-xl border border-white/30 bg-white/15 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
-          >
-            <HeartHandshake className="mr-1 inline size-3.5" /> Assign Mentorship
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate("appearance")}
-            className="rounded-xl border border-white/30 bg-white/15 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
-          >
-            Page Backgrounds
-          </button>
+      {/* Executive Welcome Hero Section with Wide Photographic Glass Overlay */}
+      <section className="relative overflow-hidden rounded-3xl border border-white/40 shadow-2xl">
+        <PublicImage
+          src="/storage/ptrp-pilot-launch.jpg"
+          alt="PTRP teachers and school leaders collaborating"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+        <div
+          className="relative flex flex-wrap items-center justify-between gap-5 p-6 text-white sm:p-8"
+          style={{
+            background:
+              "linear-gradient(125deg, rgba(6,20,46,0.90) 0%, rgba(11,35,71,0.78) 58%, rgba(2,132,199,0.56) 100%)",
+          }}
+        >
+          <div className="max-w-2xl space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-200 backdrop-blur-md">
+              <Sparkles className="size-3" /> Institutional Management Platform{userName ? ` · ${userName}` : ""}
+            </span>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Welcome to PTR Alumni Network
+            </h2>
+            <p className="text-sm leading-relaxed text-slate-200/95">
+              Manage the people, activities, and impact of the Primary Teacher Residency Program.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate("resident-teachers")}
+              className="rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0b2347] shadow-sm transition hover:bg-sky-50"
+            >
+              Review Applications ({kpis.pendingApplications ?? 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("mentorships")}
+              className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
+            >
+              <HeartHandshake className="mr-1 inline size-3.5" /> Assign Mentorship
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("appearance")}
+              className="rounded-xl border border-white/30 bg-white/15 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/25"
+            >
+              Page Backgrounds
+            </button>
+          </div>
         </div>
       </section>
 

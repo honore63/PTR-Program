@@ -178,36 +178,36 @@ const emptyCmsLayout = JSON.stringify({
 }, null, 2);
 
 const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string; group: string }> = {
-  overview: { title: "Executive Dashboard", subtitle: "Real-time programme KPIs, school/district analytics charts, and recent operations.", group: "Overview" },
-  "resident-teachers": { title: "Residents & Applications", subtitle: "Review public applications, approve profiles, edit cohorts, and manage residents.", group: "People & Community" },
-  coordinators: { title: "Program Coordinators", subtitle: "Manage PTRP TTC coordinators, preview cards, and control portal access.", group: "People & Community" },
-  mentors: { title: "Program Mentors", subtitle: "Manage school mentors, specializations, visibility, and portal accounts.", group: "People & Community" },
-  stakeholders: { title: "Leadership & Stakeholders", subtitle: "Manage custom stakeholder categories, school heads, facilitators, and partners.", group: "People & Community" },
-  alumni: { title: "Alumni Directory", subtitle: "Standalone alumni records synced alongside graduated residents.", group: "People & Community" },
-  teachers: { title: "Teacher Applications", subtitle: "Review standalone educator applications.", group: "People & Community" },
-  schools: { title: "Model Schools", subtitle: "Manage TTC-partner model schools and interactive map pins.", group: "Program Management" },
-  cohorts: { title: "Residency Cohorts", subtitle: "Organize annual PTRP cohorts, TTC host campuses, dates, and intakes.", group: "Program Management" },
-  "resident-best-practices": { title: "Best Practices Review", subtitle: "Moderate, approve, and publish classroom educator innovations.", group: "Program Management" },
-  practices: { title: "Published Practices", subtitle: "Publish approved teaching guides and practice summaries.", group: "Program Management" },
-  mentorships: { title: "Mentorship Assignments", subtitle: "Pair mentors with resident teachers across demonstration model schools.", group: "Program Management" },
-  content: { title: "Pages & Sections", subtitle: "Visual section builder and publication overrides for public routes.", group: "Website Content" },
-  banners: { title: "Homepage & Page Banners", subtitle: "Manage hero photography, focal framing, alt text, and live preview overlays.", group: "Website Content" },
-  news: { title: "News & Announcements", subtitle: "Draft, preview, and publish official network articles and announcements.", group: "Website Content" },
-  gallery: { title: "Photo & Album Gallery", subtitle: "Curate approved albums, captions, and visual stories.", group: "Website Content" },
-  social: { title: "Videos & Social Feeds", subtitle: "Manage embedded videos, social channels, and synced posts.", group: "Website Content" },
-  resources: { title: "Teaching Resources", subtitle: "Upload and organize downloadable guides, templates, and handbooks.", group: "Website Content" },
-  partners: { title: "Programme Partners", subtitle: "Manage partner institutions, logos, roles, and links.", group: "Website Content" },
-  impact: { title: "Impact & Achievements", subtitle: "Manage verified programme milestones, statistics, and outcomes.", group: "Website Content" },
-  navigation: { title: "Navigation Menus", subtitle: "Organize top-level links and nested menu items.", group: "Website Content" },
-  "contact-messages": { title: "Contact Messages", subtitle: "Protected visitor and institutional correspondence with honest delivery telemetry.", group: "Communication" },
-  notifications: { title: "System Notifications", subtitle: "Registration alerts, form submissions, and publishing logs.", group: "Communication" },
-  uploads: { title: "Media Library", subtitle: "Multi-file batch uploads (>5 files), folders, focal points, and asset moderation.", group: "System" },
-  analytics: { title: "Reports & Analytics", subtitle: "Recorded route engagement and traffic trends across public pages.", group: "System" },
-  appearance: { title: "Appearance & Backgrounds", subtitle: "Configure multi-slide public hero carousels and admin glassmorphism page backgrounds.", group: "System" },
-  users: { title: "User Roles & Permissions", subtitle: "Manage portal accounts, coordinator/mentor/editor/admin roles, and security resets.", group: "System" },
-  settings: { title: "General Settings", subtitle: "Configure brand identity, public contact info, and SEO metadata.", group: "System" },
-  "audit-logs": { title: "Audit Logs", subtitle: "Inspect searchable administrative actions and CMS changes across modules.", group: "System" },
-  "form-submissions": { title: "A4 Form Archive", subtitle: "Review official submitted A4 forms, attachments, signatures, and export verified PDFs.", group: "System" },
+  overview: { title: "Dashboard Overview", subtitle: "Real-time programme KPIs, school/district analytics charts, and recent operations.", group: "Workspace" },
+  "resident-teachers": { title: "Residents & Applications", subtitle: "Review public applications, approve profiles, edit cohorts, and manage residents.", group: "People" },
+  coordinators: { title: "Program Coordinators", subtitle: "Manage PTRP TTC coordinators, preview cards, and control portal access.", group: "People" },
+  mentors: { title: "Program Mentors", subtitle: "Manage school mentors, specializations, visibility, and portal accounts.", group: "People" },
+  stakeholders: { title: "Leadership & Stakeholders", subtitle: "Manage custom stakeholder categories, school heads, facilitators, and partners.", group: "People" },
+  alumni: { title: "Alumni Directory", subtitle: "Standalone alumni records synced alongside graduated residents.", group: "People" },
+  teachers: { title: "Teacher Applications", subtitle: "Review standalone educator applications.", group: "People" },
+  schools: { title: "Model Schools", subtitle: "Manage TTC-partner model schools and interactive map pins.", group: "Program" },
+  cohorts: { title: "Residency Cohorts", subtitle: "Organize annual PTRP cohorts, TTC host campuses, dates, and intakes.", group: "Program" },
+  "resident-best-practices": { title: "Best Practices Review", subtitle: "Moderate, approve, and publish classroom educator innovations.", group: "Program" },
+  practices: { title: "Published Practices", subtitle: "Publish approved teaching guides and practice summaries.", group: "Program" },
+  mentorships: { title: "Mentorship Assignments", subtitle: "Pair mentors with resident teachers across demonstration model schools.", group: "Program" },
+  content: { title: "Pages & Sections", subtitle: "Visual section builder and publication overrides for public routes.", group: "Website" },
+  banners: { title: "Homepage & Page Banners", subtitle: "Manage hero photography, focal framing, alt text, and live preview overlays.", group: "Website" },
+  news: { title: "News & Announcements", subtitle: "Draft, preview, and publish official network articles and announcements.", group: "Website" },
+  gallery: { title: "Photo & Album Gallery", subtitle: "Curate approved albums, captions, and visual stories.", group: "Website" },
+  social: { title: "Videos & Social Feeds", subtitle: "Manage embedded videos, social channels, and synced posts.", group: "Website" },
+  resources: { title: "Teaching Resources", subtitle: "Upload and organize downloadable guides, templates, and handbooks.", group: "Website" },
+  partners: { title: "Programme Partners", subtitle: "Manage partner institutions, logos, roles, and links.", group: "Website" },
+  impact: { title: "Impact & Achievements", subtitle: "Manage verified programme milestones, statistics, and outcomes.", group: "Website" },
+  navigation: { title: "Navigation Menus", subtitle: "Organize top-level links and nested menu items.", group: "Website" },
+  "contact-messages": { title: "Contact Messages", subtitle: "Protected visitor and institutional correspondence with honest delivery telemetry.", group: "Administration" },
+  notifications: { title: "System Notifications", subtitle: "Registration alerts, form submissions, and publishing logs.", group: "Administration" },
+  uploads: { title: "Media Library", subtitle: "Multi-file batch uploads (>5 files), folders, focal points, and asset moderation.", group: "Administration" },
+  analytics: { title: "Reports & Analytics", subtitle: "Recorded route engagement and traffic trends across public pages.", group: "Administration" },
+  appearance: { title: "Appearance & Backgrounds", subtitle: "Configure multi-slide public hero carousels and admin glassmorphism page backgrounds.", group: "Administration" },
+  users: { title: "User Roles & Permissions", subtitle: "Manage portal accounts, coordinator/mentor/editor/admin roles, and security resets.", group: "Administration" },
+  settings: { title: "General Settings", subtitle: "Configure brand identity, public contact info, and SEO metadata.", group: "Administration" },
+  "audit-logs": { title: "Audit Logs", subtitle: "Inspect searchable administrative actions and CMS changes across modules.", group: "Administration" },
+  "form-submissions": { title: "A4 Form Archive", subtitle: "Review official submitted A4 forms, attachments, signatures, and export verified PDFs.", group: "Administration" },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -345,6 +345,7 @@ export default function AdminDashboard() {
   const [navSearch, setNavSearch] = useState("");
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [contentForm, setContentForm] = useState({ slug: "", title: "", summary: "", body: "", status: "draft" as "draft" | "published" });
   const [deleteContentTarget, setDeleteContentTarget] = useState<any | null>(null);
@@ -353,12 +354,11 @@ export default function AdminDashboard() {
   const [uploadAssignedPage, setUploadAssignedPage] = useState("");
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    OVERVIEW: true,
-    "PEOPLE & COMMUNITY": true,
-    "PROGRAM MANAGEMENT": false,
-    "WEBSITE CONTENT": false,
-    COMMUNICATION: false,
-    SYSTEM: false,
+    Workspace: true,
+    People: true,
+    Program: false,
+    Website: false,
+    Administration: false,
   });
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -713,11 +713,11 @@ export default function AdminDashboard() {
 
   const navGroups: { group: string; items: { id: AdminTab; label: string; icon: any; badge?: number }[] }[] = [
     {
-      group: "OVERVIEW",
+      group: "Workspace",
       items: [{ id: "overview", label: "Dashboard", icon: LayoutDashboard }],
     },
     {
-      group: "PEOPLE & COMMUNITY",
+      group: "People",
       items: [
         { id: "resident-teachers", label: "Residents & Applications", icon: UsersRound, badge: pendingResidentTeacherCount },
         { id: "coordinators", label: "Coordinators", icon: Building2 },
@@ -728,46 +728,41 @@ export default function AdminDashboard() {
       ],
     },
     {
-      group: "PROGRAM MANAGEMENT",
+      group: "Program",
       items: [
         { id: "schools", label: "Model Schools", icon: School },
         { id: "cohorts", label: "Cohorts", icon: CalendarRange },
-        { id: "resident-best-practices", label: "Best Practices Review", icon: Briefcase },
+        { id: "resident-best-practices", label: "Best Practices", icon: Briefcase },
         { id: "practices", label: "Published Practices", icon: Archive },
         { id: "mentorships", label: "Mentorships", icon: HeartHandshake },
       ],
     },
     {
-      group: "WEBSITE CONTENT",
+      group: "Website",
       items: [
         { id: "content", label: "Pages & Sections", icon: FileText },
-        { id: "banners", label: "Homepage & Banners", icon: ImagePlus },
-        { id: "news", label: "News & Announcements", icon: BookOpen },
-        { id: "gallery", label: "Gallery & Photos", icon: ImagePlus },
-        { id: "impact", label: "Impact & Outcomes", icon: Sparkles },
+        { id: "news", label: "News", icon: BookOpen },
+        { id: "gallery", label: "Gallery", icon: ImagePlus },
+        { id: "social", label: "Videos & Social", icon: Smartphone },
         { id: "resources", label: "Resources", icon: BookOpen },
         { id: "partners", label: "Partners", icon: Briefcase },
-        { id: "social", label: "Videos & Social", icon: Smartphone },
+        { id: "banners", label: "Homepage & Banners", icon: ImagePlus },
+        { id: "impact", label: "Impact & Outcomes", icon: Sparkles },
         { id: "navigation", label: "Navigation", icon: FileText },
       ],
     },
     {
-      group: "COMMUNICATION",
-      items: [
-        { id: "contact-messages", label: "Contact Messages", icon: Mail, badge: unreadMessagesCount },
-        { id: "notifications", label: "Notifications", icon: Bell, badge: unreadNotifsCount },
-      ],
-    },
-    {
-      group: "SYSTEM",
+      group: "Administration",
       items: [
         { id: "uploads", label: "Media Library", icon: UploadCloud },
-        { id: "analytics", label: "Reports & Analytics", icon: BarChart3 },
-        { id: "appearance", label: "Appearance & Backgrounds", icon: Sparkles },
-        { id: "users", label: "User Roles & Permissions", icon: UserCog },
-        { id: "settings", label: "General Settings", icon: Building2 },
+        { id: "analytics", label: "Reports", icon: BarChart3 },
+        { id: "contact-messages", label: "Messages", icon: Mail, badge: unreadMessagesCount },
+        { id: "notifications", label: "Notifications", icon: Bell, badge: unreadNotifsCount },
+        { id: "appearance", label: "Appearance", icon: Sparkles },
+        { id: "users", label: "User Roles", icon: UserCog },
+        { id: "settings", label: "Settings", icon: Building2 },
         { id: "audit-logs", label: "Audit Logs", icon: ClipboardCheck },
-        { id: "form-submissions", label: "A4 Form Archive", icon: ClipboardCheck, badge: pendingSubmissionsCount },
+        { id: "form-submissions", label: "A4 Forms", icon: ClipboardCheck, badge: pendingSubmissionsCount },
       ],
     },
   ];
@@ -835,11 +830,11 @@ export default function AdminDashboard() {
       {/* Collapsible Role-Aware Sidebar */}
       <aside className={`admin-sidebar no-print ${mobileMenuOpen ? "admin-sidebar-open" : ""}`}>
         <div className="admin-brand">
-          <div className="admin-brand-mark">P</div>
-          {!sidebarCollapsed && (
-            <div className="min-w-0">
-              <strong>PTRP Control</strong>
-              <span>Alumni Network</span>
+          {!sidebarCollapsed ? (
+            <BrandMark light asLink={false} />
+          ) : (
+            <div className="admin-brand-mark" title="PTR Alumni Network">
+              <GraduationCap className="size-5" />
             </div>
           )}
         </div>
@@ -875,7 +870,7 @@ export default function AdminDashboard() {
             const hasActiveChild = visibleItems.some((item) => item.id === tab);
             const isOpen =
               Boolean(navSearch.trim()) ||
-              group.group === "OVERVIEW" ||
+              group.group === "Workspace" ||
               hasActiveChild ||
               Boolean(expandedGroups[group.group]);
 
@@ -922,6 +917,17 @@ export default function AdminDashboard() {
         </nav>
 
         <div className="admin-sidebar-bottom">
+          {!sidebarCollapsed && (
+            <div className="mb-1 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sky-500/30 text-xs font-extrabold text-sky-200">
+                {(user.name || user.email || "A").slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-white">{user.name || "Administrator"}</p>
+                <p className="truncate text-[10px] text-slate-300/80">{user.email}</p>
+              </div>
+            </div>
+          )}
           <a href={import.meta.env.BASE_URL} className="admin-back-link">
             <ArrowUp className="size-4 rotate-45 shrink-0" />
             {!sidebarCollapsed && <span>View Public Site</span>}
@@ -1007,6 +1013,52 @@ export default function AdminDashboard() {
                   ) : (
                     <p className="p-2 text-xs text-slate-500">No matching modules.</p>
                   )}
+                </div>
+              )}
+            </div>
+
+            {/* Quick Create Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickCreateOpen((v) => !v);
+                  setNotifPopoverOpen(false);
+                  setProfileMenuOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b2347] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0284c7]"
+              >
+                <Plus className="size-3.5" />
+                <span className="hidden sm:inline">Quick Create</span>
+              </button>
+              {quickCreateOpen && (
+                <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
+                  <p className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Create or Upload
+                  </p>
+                  {[
+                    { id: "resident-teachers" as AdminTab, label: "Register Resident", show: isAdmin },
+                    { id: "coordinators" as AdminTab, label: "Add Coordinator", show: isAdmin },
+                    { id: "mentors" as AdminTab, label: "Add Mentor", show: isAdmin },
+                    { id: "schools" as AdminTab, label: "Add Model School", show: isAdmin },
+                    { id: "news" as AdminTab, label: "Draft News Article", show: isAdmin },
+                    { id: "uploads" as AdminTab, label: "Upload Media Batch", show: canManageContent },
+                  ]
+                    .filter((item) => item.show)
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setTab(item.id);
+                          setQuickCreateOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[#0b2347] hover:bg-sky-50"
+                      >
+                        <Plus className="size-3.5 text-[#0284c7]" />
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
                 </div>
               )}
             </div>

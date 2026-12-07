@@ -951,7 +951,7 @@ export default function AdminDashboard() {
 
       {/* Collapsible Role-Aware Sidebar */}
       <aside className={`admin-sidebar no-print ${mobileMenuOpen ? "admin-sidebar-open" : ""}`}>
-        <div className="admin-brand">
+        <div className="admin-brand justify-between">
           {!sidebarCollapsed ? (
             <BrandMark light asLink={false} />
           ) : (
@@ -959,6 +959,14 @@ export default function AdminDashboard() {
               <GraduationCap className="size-5" />
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="admin-icon-button lg:hidden"
+            aria-label="Close navigation drawer"
+          >
+            <X className="size-4" />
+          </button>
         </div>
 
         {!sidebarCollapsed && (
@@ -1046,11 +1054,11 @@ export default function AdminDashboard() {
 
         {/* Translucent Enterprise Top Bar */}
         <header className="admin-topbar no-print">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="admin-icon-button lg:hidden"
+              className="admin-icon-button shrink-0 lg:hidden"
               aria-label="Toggle navigation drawer"
             >
               <Menu className="size-4" />
@@ -1058,20 +1066,20 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => setSidebarCollapsed((v) => !v)}
-              className="admin-icon-button hidden lg:inline-flex"
+              className="admin-icon-button hidden shrink-0 lg:inline-flex"
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
               {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
             </button>
 
-            <div className="hidden min-w-0 sm:block">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="font-display text-sm font-extrabold text-white">{activeMeta.title}</span>
-                <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                <span className="font-display truncate text-xs font-extrabold text-white sm:text-sm">{activeMeta.title}</span>
+                <span className="hidden shrink-0 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300 sm:inline-flex">
                   {isSuperAdmin ? "Super Admin" : isAdmin ? "Administrator" : "Editor"}
                 </span>
               </div>
-              <p className="truncate text-[11px] text-slate-400">{activeMeta.subtitle}</p>
+              <p className="hidden truncate text-[11px] text-slate-400 sm:block">{activeMeta.subtitle}</p>
             </div>
           </div>
 
@@ -1176,25 +1184,25 @@ export default function AdminDashboard() {
                   )}
                 </button>
                 {notifPopoverOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="text-xs font-extrabold text-[#0b2347]">Recent Alerts</span>
+                  <div className="absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-white/15 bg-[#0b172c]/95 p-3 text-slate-100 shadow-2xl backdrop-blur-xl">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                      <span className="text-xs font-extrabold text-white">Recent Alerts</span>
                       <button
                         type="button"
                         onClick={() => {
                           navigateTo("notifications");
                           setNotifPopoverOpen(false);
                         }}
-                        className="text-[11px] font-bold text-[#0284c7] hover:underline"
+                        className="text-[11px] font-bold text-[#38bdf8] hover:underline"
                       >
                         Open all
                       </button>
                     </div>
                     <div className="mt-2 max-h-60 space-y-2 overflow-y-auto">
                       {(notifications.data ?? []).slice(0, 5).map((n: any) => (
-                        <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50/80 p-2 text-xs">
-                          <p className="font-bold text-[#0b2347]">{n.title}</p>
-                          <p className="mt-0.5 line-clamp-2 text-slate-600">{n.message}</p>
+                        <div key={n.id} className="rounded-lg border border-white/10 bg-white/[0.04] p-2 text-xs">
+                          <p className="font-bold text-white">{n.title}</p>
+                          <p className="mt-0.5 line-clamp-2 text-slate-300">{n.message}</p>
                         </div>
                       ))}
                       {(notifications.data ?? []).length === 0 && (
@@ -1225,17 +1233,17 @@ export default function AdminDashboard() {
               {profileMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
+                  className="absolute right-0 top-full z-50 mt-2 w-[min(16rem,calc(100vw-1.5rem))] rounded-2xl border border-white/15 bg-[#0b172c]/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl"
                 >
-                  <div className="border-b border-slate-100 px-3 py-2.5">
-                    <p className="truncate text-xs font-extrabold text-[#0b2347]">{user.name || "Authorized User"}</p>
-                    <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                  <div className="border-b border-white/10 px-3 py-2.5">
+                    <p className="truncate text-xs font-extrabold text-white">{user.name || "Authorized User"}</p>
+                    <p className="truncate text-[11px] text-slate-400">{user.email}</p>
                   </div>
                   <div className="mt-1 space-y-0.5 text-xs font-semibold">
                     <a
                       href={import.meta.env.BASE_URL}
                       role="menuitem"
-                      className="flex items-center justify-between rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#0284c7]"
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-slate-200 hover:bg-white/[0.08] hover:text-[#38bdf8]"
                     >
                       <span>View Public Website</span>
                       <ChevronRight className="size-3.5 text-slate-400" />
@@ -1243,7 +1251,7 @@ export default function AdminDashboard() {
                     <a
                       href={`${import.meta.env.BASE_URL.replace(/\/?$/, "/")}portal`}
                       role="menuitem"
-                      className="flex items-center justify-between rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-[#0284c7]"
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-slate-200 hover:bg-white/[0.08] hover:text-[#38bdf8]"
                     >
                       <span>Member Portal &amp; Security</span>
                       <ChevronRight className="size-3.5 text-slate-400" />
@@ -1255,7 +1263,7 @@ export default function AdminDashboard() {
                         setProfileMenuOpen(false);
                         logout();
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-700 hover:bg-rose-50"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-300 hover:bg-rose-500/15"
                     >
                       <LogOut className="size-3.5" />
                       <span>Sign Out</span>
@@ -1295,15 +1303,15 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Workspace Glass Sub-Tabs Bar */}
+        {/* Workspace Glass Sub-Tabs Bar (horizontal swipe on phones, wrapped on desktop) */}
         {activeHubSubTabs.length > 1 && (
-          <div className="no-print mx-[clamp(8px,1.4vw,18px)] mt-3 flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-[#0b1628]/75 p-1.5 shadow-lg backdrop-blur-xl">
+          <div className="no-print mx-[10px] mt-3 flex flex-nowrap gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#0b1628]/75 p-1.5 shadow-lg backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-[clamp(8px,1.4vw,18px)] sm:flex-wrap">
             {activeHubSubTabs.map((sub) => (
               <button
                 key={sub.id}
                 type="button"
                 onClick={() => setTab(sub.id)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                   tab === sub.id
                     ? "border border-cyan-400/40 bg-cyan-500/20 text-white shadow-sm"
                     : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
@@ -1531,6 +1539,62 @@ export default function AdminDashboard() {
         )}
         {tab === "analytics" && tabAccess.analytics && <AnalyticsPanel analytics={analytics.data} />}
       </section>
+
+      {/* Mobile Bottom Glass Dock for 1-Thumb Phone Navigation */}
+      <nav className="admin-mobile-dock no-print lg:hidden" aria-label="Quick Mobile Admin Navigation">
+        <button
+          type="button"
+          className={hub === "overview" ? "is-active" : ""}
+          onClick={() => {
+            navigateTo("overview");
+            setMobileMenuOpen(false);
+          }}
+        >
+          <LayoutDashboard className="size-4" />
+          <span>Home</span>
+        </button>
+        <button
+          type="button"
+          className={hub === "teachers-hub" ? "is-active" : ""}
+          onClick={() => {
+            navigateTo(isAdmin ? "resident-teachers" : "content");
+            setMobileMenuOpen(false);
+          }}
+        >
+          <GraduationCap className="size-4" />
+          <span>Residents</span>
+        </button>
+        <button
+          type="button"
+          className={hub === "leadership-hub" ? "is-active" : ""}
+          onClick={() => {
+            navigateTo(isAdmin ? "coordinators" : "content");
+            setMobileMenuOpen(false);
+          }}
+        >
+          <UsersRound className="size-4" />
+          <span>Team</span>
+        </button>
+        <button
+          type="button"
+          className={tab === "email-center" || tab === "contact-messages" ? "is-active" : ""}
+          onClick={() => {
+            navigateTo(isAdmin ? "email-center" : "content");
+            setMobileMenuOpen(false);
+          }}
+        >
+          <Mail className="size-4" />
+          <span>Email</span>
+        </button>
+        <button
+          type="button"
+          className={mobileMenuOpen ? "is-active" : ""}
+          onClick={() => setMobileMenuOpen((v) => !v)}
+        >
+          <Menu className="size-4" />
+          <span>Menu</span>
+        </button>
+      </nav>
     </main>
   );
 }

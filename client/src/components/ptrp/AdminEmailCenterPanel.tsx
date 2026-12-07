@@ -394,8 +394,8 @@ export function AdminEmailCenterPanel({
                     addEmailsFromText(emailInput);
                   }
                 }}
-                placeholder="Type or paste email(s), e.g. teacher@school.rw, principal@ttc.rw"
-                className="min-w-[240px] flex-1 rounded-xl px-3 py-2 text-xs"
+                placeholder="Type or paste email(s), e.g. teacher@school.rw"
+                className="min-w-0 w-full flex-1 rounded-xl px-3 py-2 text-xs sm:min-w-[220px]"
               />
               <button
                 type="button"

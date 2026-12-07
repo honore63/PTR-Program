@@ -822,8 +822,8 @@ export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { ope
       <AccountLinkModal target={linkTarget} onClose={() => setLinkTarget(null)} onCompleted={invalidate} />
 
       {editModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-white/40 bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-2 backdrop-blur-sm sm:p-4">
+          <div className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/40 bg-white p-4 shadow-2xl sm:rounded-3xl sm:p-6">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0284c7]">

@@ -627,6 +627,7 @@ export default function AdminDashboard() {
   const residentBestPracticeRows = useMemo(() => residentBestPractices.data ?? [], [residentBestPractices.data]);
   const navigationRows = useMemo(() => navigation.data ?? [], [navigation.data]);
   const settingRows = useMemo(() => settings.data ?? [], [settings.data]);
+  const activeBackground = useMemo(() => resolveAdminBackground(tab, settingRows), [tab, settingRows]);
 
   if (authLoading) {
     return (
@@ -809,7 +810,6 @@ export default function AdminDashboard() {
     .filter((item) => tabAccess[item.id] && (!navSearch.trim() || item.label.toLowerCase().includes(navSearch.toLowerCase())));
 
   const activeMeta = TAB_TITLES[tab];
-  const activeBackground = useMemo(() => resolveAdminBackground(tab, settingRows), [tab, settingRows]);
 
   return (
     <main className={`admin-app ${sidebarCollapsed ? "admin-sidebar-collapsed" : ""}`}>

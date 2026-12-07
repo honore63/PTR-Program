@@ -45,7 +45,7 @@ function vitePluginXamppAssetPaths(): Plugin {
 }
 
 function vitePluginSpaRouteEntries(): Plugin {
-  const routes = ["about", "portal", "admin", "network", "impact", "news", "gallery", "alumni", "resources", "partners", "contact", "team", "residents", "register-resident", "resident-teacher", "activities", "practices", "404"];
+  const routes = ["about", "portal", "admin", "network", "impact", "news", "gallery", "videos", "alumni", "resources", "partners", "contact", "team", "residents", "register-resident", "resident-teacher", "activities", "practices", "404"];
   return {
     name: "spa-route-entry-files",
     writeBundle(options) {
@@ -133,6 +133,14 @@ export default defineConfig({
       "127.0.0.1",
     ],
     proxy: {
+      "/api": {
+        target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost",
+        changeOrigin: false,
+      },
+      "/uploads": {
+        target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost",
+        changeOrigin: false,
+      },
       "/PTRP/api": {
         target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost",
         changeOrigin: false,

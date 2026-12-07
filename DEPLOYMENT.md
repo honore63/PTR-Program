@@ -34,7 +34,7 @@ Persistent disks require a paid Render plan. The included MySQL service is self-
 1. Push the verified deployment branch to GitHub. In the Render Dashboard, choose **New → Blueprint**, connect `honore63/PTR-Program`, and select branch `main`.
 2. Review the services and environment variables from `render.yaml`, then apply the Blueprint. It creates the database, API, and frontend together; references ensure the private database and API are available to dependent services. If creating services manually instead, create the MySQL service first, then the API, then the static site.
 3. Keep the generated `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `MANUS_JWT_SECRET` secret. Do not copy them into the repository, frontend variables, screenshots, or support requests.
-4. Wait for the database, API, and frontend deploys. The MySQL image imports `database/ptrp.sql` only the first time its data directory is initialized; later deploys preserve the persistent database disk.
+4. Wait for the database, API, and frontend deploys. The MySQL image imports `database/full_database.sql` and `database/initial_setup.sql` only the first time its data directory is initialized; later deploys preserve the persistent database disk.
 5. In **ptrp-api → Settings → Environment**, set `ALLOWED_ORIGINS` to the exact frontend origin (for example `https://ptrp-frontend.onrender.com`). If you attach a custom frontend domain, add that exact `https://` origin too. Do not include paths or a trailing slash.
 6. If using a custom API domain, set `PUBLIC_API_URL` to its HTTPS origin and add `VITE_API_BASE_URL=https://<api-domain>/api/` to the static site's environment. The build uses this override when present; otherwise, the Blueprint wires the API hostname into the frontend build. Keep `ALLOWED_ORIGINS` in sync. The default `COOKIE_SAMESITE=Lax` works for the generated Render domains and custom domains under the same registrable domain; if the frontend and API are on different registrable domains, use `COOKIE_SAMESITE=None` with HTTPS on both.
 7. Configure SMTP only when authorized credentials are available. Set `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL` on `ptrp-api`; these are backend-only secrets. Social integration credentials are optional and should also be set only on the API service.
@@ -83,7 +83,7 @@ Set the `sync: false` values in Render's protected service environment and uploa
 
 ### 2.3 Database bootstrap, upgrades, and migrations
 
-- **New Blueprint database:** MySQL initializes `ptrp` from `database/ptrp.sql` on an empty persistent disk. This seeds the current schema and existing public content, including 17 model schools, 3 news articles, 11 gallery entries, and Honore Tuyishime's featured alumni profile. It does not create an administrator. The initial import runs only on an empty data directory.
+- **New Blueprint database:** MySQL initializes `ptrp` from `database/full_database.sql` and `database/initial_setup.sql` on an empty persistent disk. This installs the complete schema and essential site configuration only; it creates no administrator or historical content records. The initial import runs only on an empty data directory.
 - **Existing database:** take and verify an off-service backup first. Do not re-import `ptrp.sql` into a live database. From the API service's Shell/SSH session, run the unapplied migrations individually with the migration runner. For a legacy installation, the normal upgrade sequence is:
 
 ```sh
@@ -129,18 +129,21 @@ GRANT ALL PRIVILEGES ON ptrp.* TO 'ptrp'@'%';
 FLUSH PRIVILEGES;
 ```
 
-2. Import the schema:
+2. Import the schema and essential site configuration:
 
 ```bash
-mysql -u ptrp -p ptrp < database/ptrp.sql
+# Import the full schema with a database administrator account.
+mysql -u root -p < database/full_database.sql
+# The application user can load configuration after the schema exists.
+mysql -u ptrp -p ptrp < database/initial_setup.sql
 ```
 
-The script is idempotent (`CREATE TABLE IF NOT EXISTS`) and creates all application tables, indexes, and foreign keys.
+The schema is idempotent (`CREATE TABLE IF NOT EXISTS`) and creates all application tables, indexes, and foreign keys. `database/initial_setup.sql` adds only default site settings and navigation.
 
 It does not create an administrator account. Register the intended administrator at `/portal`, then promote that exact account using a trusted database session:
 
 ```sql
-UPDATE users SET role = 'admin' WHERE email = 'your-admin@example.com';
+UPDATE users SET role = 'admin', account_type = 'admin' WHERE email = 'your-admin@example.com';
 ```
 
 Replace the example address and verify the affected row. Never grant admin based on an unverified email or account-registration order.
@@ -166,37 +169,35 @@ To sync the published news archive and gallery photos with the Admin Portal, and
 
 ### 4.1 PHP configuration
 
-Copy the template and edit it:
+Copy the environment-backed template if a local `config.php` is needed:
 
 ```bash
 cp config.php.example config.php
 ```
 
-Set at minimum:
+`config.php.example` loads `deploy/runtime-config.php`; it contains no
+credentials. Set these server-side environment variables (or configure them
+in the hosting provider's secret environment):
 
-| Key | Value |
+| Variable | Value |
 | --- | --- |
-| `db_host` | MySQL host (e.g. `127.0.0.1` or the managed DB hostname) |
-| `db_port` | `3306` |
-| `db_name` | `ptrp` |
-| `db_user` | Database user |
-| `db_password` | Database password |
-| `base_path` | URL base path (`/` for a domain root, `/PTRP` for a subfolder) |
-| `manus_jwt_secret` | HS256 signing secret, at least 32 cryptographically random characters |
-| `smtp_host` | SMTP hostname; use `smtp.gmail.com` for Gmail |
-| `smtp_port` | `587` for STARTTLS, or `465` for implicit TLS |
-| `smtp_encryption` | `tls` for port 587 or `ssl` for port 465 |
-| `smtp_username` | Authorized SMTP sending account |
-| `smtp_password` | SMTP/app password (server-side only) |
-| `smtp_from_email` | Optional verified sender; defaults to `smtp_username` |
-| `smtp_from_name` | Optional sender display name |
+| `DB_HOST` | MySQL host (e.g. `127.0.0.1` or the managed DB hostname) |
+| `DB_PORT` | `3306` |
+| `DB_NAME` | `ptrp` |
+| `DB_USER` / `DB_PASSWORD` | Database user and password |
+| `DB_SSL_CA` | Optional verified TLS CA path |
+| `BASE_PATH` | URL base path (`/` for a domain root, `/PTRP` for a subfolder) |
+| `MANUS_JWT_SECRET` | HS256 signing secret, at least 32 cryptographically random characters |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_ENCRYPTION` | SMTP host and transport settings |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Authorized server-side SMTP credentials |
+| `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` | Optional verified sender identity |
 
 `config.php` is gitignored and must never be committed.
-Set `manus_jwt_secret` to at least 32 cryptographically random characters. Older deployments must replace the sample signing secret and invalidate existing sessions.
+Set `MANUS_JWT_SECRET` to at least 32 cryptographically random characters. Older deployments must replace any sample signing secret and invalidate existing sessions. PHP does not load `.env` automatically; XAMPP users must expose the variables to Apache (see `database/README.md`).
 
 The deployed PHP API uses email/password authentication and does not require an OAuth callback. Manus OAuth settings are used only by the separate Node scaffold.
 
-Contact submissions are delivered to `ptrpresidenteachers100@gmail.com`. For Gmail SMTP, enable 2-Step Verification and use an app password for `smtp_password`; standard account passwords may not work. Store credentials only in the protected `config.php` or hosting-provider secret settings. Never expose them in frontend code or `VITE_*` variables. The API stores each valid message before attempting delivery, so an SMTP outage is visible in the Admin Portal inbox and administrators can retry after fixing configuration. A successful response means the SMTP server accepted the message, not that the recipient mailbox confirmed delivery.
+Contact submissions are delivered to `ptrpresidenteachers100@gmail.com`. For Gmail SMTP, enable 2-Step Verification and use an app password for `SMTP_PASSWORD`; standard account passwords may not work. Store credentials only in the hosting-provider secret settings or protected server environment. Never expose them in frontend code or `VITE_*` variables. The API stores each valid message before attempting delivery, so an SMTP outage is visible in the Admin Portal inbox and administrators can retry after fixing configuration. A successful response means the SMTP server accepted the message, not that the recipient mailbox confirmed delivery.
 
 ---
 
@@ -276,7 +277,7 @@ session cookie stays on the Vercel domain.
 
 1. **Create the database (cPanel → MySQL Databases).** Add a database and a user with all privileges.
 2. **Import your data (phpMyAdmin).** Import your XAMPP export (phpMyAdmin → Export → SQL), or
-   `database/ptrp.sql` for an empty site, then run `database/migrations/20261108_admin_username.sql`.
+   `database/full_database.sql` and `database/initial_setup.sql` for a new empty site. Apply only required migration files to an existing site.
 3. **Upload the API to the domain or subdomain root** (e.g. `https://api.example.com`):
    - `api/` → `public_html/api/`
    - `deploy/api.htaccess` → `public_html/.htaccess`
@@ -325,7 +326,7 @@ SMTP_FROM_EMAIL=<optional verified sender; defaults to SMTP_USERNAME>
 SMTP_FROM_NAME=PTR Alumni Network
 ```
 
-The container generates `config.php` from these variables on startup and imports nothing automatically - import `database/ptrp.sql` into the managed database first.
+The container generates `config.php` from these variables on startup and imports nothing automatically - import `database/full_database.sql` and `database/initial_setup.sql` into the managed database first.
 For local Docker Compose, set the SMTP variables in `.env` before starting the container. Gmail requires 2-Step Verification and an app password; configure these values as protected deployment secrets in production. Never put SMTP credentials in frontend or `VITE_*` variables.
 
 ---

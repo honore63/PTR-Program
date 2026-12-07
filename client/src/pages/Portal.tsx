@@ -1,17 +1,59 @@
-import { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, Loader2, ShieldCheck, UsersRound, Instagram, Facebook, Send, Youtube, Linkedin, Music2, AtSign, CheckCircle2, AlertCircle, LogOut, LayoutDashboard } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  AtSign,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Facebook,
+  FileText,
+  Instagram,
+  KeyRound,
+  LayoutDashboard,
+  Linkedin,
+  Loader2,
+  Lock,
+  LogOut,
+  Music2,
+  Send,
+  ShieldCheck,
+  UsersRound,
+  X,
+  Youtube,
+} from "lucide-react";
 import { Link, useLocation } from "wouter";
-import { copy, socialLinks, type Language } from "@/data/ptrp";
-import { BrandMark } from "@/components/ptrp/BrandMark";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
+import { brand, socialLinks, type Language } from "@/data/ptrp";
+import { BrandMark } from "@/components/ptrp/BrandMark";
+import { PublicImage } from "@/components/ptrp/PublicImage";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { apiRequest, queryKeys, useApiQuery } from "@/lib/api";
+import { A4DocumentShell, A4Page } from "@/components/ptrp/a4/A4DocumentShell";
+import { A4FieldGrid, A4Input, A4Section } from "@/components/ptrp/a4/A4Fields";
+import { A4SubmissionDocumentView } from "@/components/ptrp/a4/A4SubmissionDocumentView";
+import { getA4StatusMeta } from "@/components/ptrp/a4/a4Helpers";
+import type { A4SubmissionRecord } from "@/components/ptrp/a4/types";
 
 type PortalProps = { language: Language };
 type AuthMode = "login" | "register" | "forgot" | "reset";
 
-export default function Portal({ language }: PortalProps) {
+const socialIconMap: Record<
+  string,
+  typeof Instagram | typeof Facebook | typeof Send | typeof Youtube | typeof Linkedin | typeof Music2 | typeof AtSign
+> = {
+  instagram: Instagram,
+  facebook: Facebook,
+  threads: Send,
+  youtube: Youtube,
+  linkedin: Linkedin,
+  tiktok: Music2,
+  x: AtSign,
+};
+
+export default function Portal({ language: _language }: PortalProps) {
   const [, setLocation] = useLocation();
-  const { user, loading: authLoading, login, register, forgotPassword, resetPassword, logout } = useAuth();
+  const { user, login, register, forgotPassword, resetPassword, logout } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [username, setUsername] = useState("");
@@ -24,8 +66,23 @@ export default function Portal({ language }: PortalProps) {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Authenticated member security & submissions state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [inspectedSubmission, setInspectedSubmission] = useState<A4SubmissionRecord | null>(null);
+
+  const mySubmissionsQuery = useApiQuery<A4SubmissionRecord[]>(
+    queryKeys.myFormSubmissions,
+    "forms/my-submissions",
+    Boolean(user),
+  );
+
+  const issuedDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const handleLogin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!username.trim()) {
@@ -38,18 +95,28 @@ export default function Portal({ language }: PortalProps) {
     }
     setSubmitting(true);
     try {
-      const loggedUser = await login({ identifier: username.trim(), password });
-      if (loggedUser.role === "admin" || loggedUser.role === "editor") {
+      const loggedUser: any = await login({ identifier: username.trim(), password });
+      if (loggedUser.role === "admin" || loggedUser.role === "super_admin" || loggedUser.role === "editor") {
         toast.success(
-          loggedUser.role === "admin"
-            ? "Administrator access confirmed. Opening the admin portal…"
-            : "Editor access confirmed. Opening the admin portal…",
+          loggedUser.role === "super_admin"
+            ? "Super administrator access confirmed. Opening the admin portal…"
+            : loggedUser.role === "admin"
+              ? "Administrator access confirmed. Opening the admin portal…"
+              : "Editor access confirmed. Opening the admin portal…",
         );
         setLocation("/admin");
         return;
       }
-
-      toast.success("Signed in successfully. You are now in the PTR Alumni Network.");
+      if (
+        loggedUser.account_type === "resident_teacher" ||
+        loggedUser.residentProfile?.status === "approved" ||
+        loggedUser.residentProfile?.status === "published"
+      ) {
+        toast.success("Welcome to the Residents Portal!");
+        setLocation("/resident-portal");
+        return;
+      }
+      toast.success("Signed in successfully. Welcome to the PTR Alumni Network.");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to sign in. Please verify your credentials.");
       toast.error(err.message || "Sign-in failed");
@@ -58,8 +125,8 @@ export default function Portal({ language }: PortalProps) {
     }
   };
 
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRegister = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!name.trim() || !username.trim() || !password) {
@@ -78,7 +145,7 @@ export default function Portal({ language }: PortalProps) {
     try {
       const newUser = await register({ name: name.trim(), email: username.trim(), password });
       toast.success("Account registered successfully!");
-      if (newUser.role === "admin") {
+      if (newUser.role === "admin" || newUser.role === "super_admin" || newUser.role === "editor") {
         setLocation("/admin");
       }
     } catch (err: any) {
@@ -89,12 +156,12 @@ export default function Portal({ language }: PortalProps) {
     }
   };
 
-  const handleForgot = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleForgot = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!username.trim()) {
-      setErrorMsg("Please enter your username.");
+      setErrorMsg("Please enter your account email.");
       return;
     }
     setSubmitting(true);
@@ -112,8 +179,8 @@ export default function Portal({ language }: PortalProps) {
     }
   };
 
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleReset = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!resetToken.trim() || !password) {
@@ -144,462 +211,653 @@ export default function Portal({ language }: PortalProps) {
     }
   };
 
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword) {
+      toast.error("Enter both your current password and a new password.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast.error("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await apiRequest("auth/change-password", {
+        method: "POST",
+        body: { currentPassword, newPassword },
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      toast.success("Password updated successfully.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update password.");
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const canOpenAdmin =
+    user?.role === "admin" || user?.role === "super_admin" || user?.role === "editor";
+
+  const submissions = mySubmissionsQuery.data ?? [];
+
   return (
-    <main className="min-h-screen bg-white">
-      {/* Header */}
-      <header className="border-b border-[#e2eef0] bg-white sticky top-0 z-40">
-        <div className="mx-auto max-w-[1400px] px-5 md:px-8 h-[78px] flex items-center justify-between">
-          <BrandMark />
-          <Link href="/" className="button-primary text-sm px-4 py-2">
-            ← Back to site
+    <main className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#06142e] text-white">
+      {/* Ambient Institutional Backdrop (Zero Covered Photographs) */}
+      <div className="no-print pointer-events-none fixed inset-0 -z-10" aria-hidden="true">
+        <div className="absolute inset-0 bg-[linear-gradient(120deg,#040e21_0%,#081b3a_52%,#072542_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_15%,rgba(0,152,217,0.22),transparent_44%),radial-gradient(circle_at_15%_85%,rgba(20,184,166,0.16),transparent_42%)]" />
+      </div>
+
+      {/* Translucent Top Header */}
+      <header className="no-print sticky top-0 z-40 border-b border-white/12 bg-[#06142e]/70 backdrop-blur-xl">
+        <div className="mx-auto flex h-[74px] max-w-[1400px] items-center justify-between px-5 md:px-8 lg:px-12">
+          <BrandMark light />
+          <Link href="/" className="button-ghost-light px-4 py-2 text-xs">
+            <ArrowLeft className="size-4" /> Back to Website
           </Link>
         </div>
       </header>
 
-      {/* Login Content */}
-      <div className="portal-workspace-content mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12 py-12 md:py-20 lg:py-24">
-        <div className="grid gap-8 lg:grid-cols-[1fr_0.65fr] items-start">
-          
-          {/* Left: Info */}
-          <div className="space-y-6">
-            <div>
-              <p className="eyebrow text-[#0098d9] mb-4">Secure program workspace</p>
-              <h1 className="text-[2.8rem] md:text-[3.8rem] font-extrabold leading-[1.05] tracking-[-0.02em] text-[#111] mb-6">
-                Enter the PTR Alumni Network
-              </h1>
-              <p className="text-[#4b5563] text-lg leading-[1.8] max-w-xl">
-                One trusted space for resident teachers, school coordinators, and administrators
-                to share what is happening in classrooms across Rwanda.
-              </p>
-            </div>
-
-            {/* Network stats */}
-            <div className="grid gap-6 md:grid-cols-3">
-              {[
-                { number: "100", label: "Resident teachers" },
-                { number: "17", label: "Model schools" },
-                { number: "1", label: "Connected network" },
-              ].map((stat, index) => (
-                <div key={index} className="bg-[#f8fafc] rounded-xl p-5 border border-[#e2eef0]">
-                  <p className="text-2xl font-extrabold text-[#0098d9]">{stat.number}</p>
-                  <p className="text-sm font-bold text-[#4b5563] uppercase tracking-wide mt-2">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-[#f8fafc] rounded-xl p-6 border border-[#e2eef0]">
-              <p className="eyebrow text-[#0098d9] mb-4">Who can access</p>
-              <ul className="space-y-3 text-[#4b5563] leading-[1.8]">
-                <li className="flex items-start gap-3">
-                  <UsersRound className="size-4 text-[#0098d9] mt-0.5 flex-shrink-0" />
-                  <span>Resident teachers placed in model schools</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <UsersRound className="size-4 text-[#0098d9] mt-0.5 flex-shrink-0" />
-                  <span>Mentor teachers and school coordinators</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <ShieldCheck className="size-4 text-[#0098d9] mt-0.5 flex-shrink-0" />
-                  <span>Authorized PTR Alumni Network administrators</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Alumni Network Platforms */}
-            <div className="bg-[#f8fafc] rounded-xl p-6 border border-[#e2eef0]">
-              <p className="eyebrow text-[#0098d9] mb-4">PTR Alumni Network Platforms</p>
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                {socialLinks.map((social) => {
-                  const IconMap: Record<string, typeof Instagram | typeof Facebook | typeof Send | typeof Youtube | typeof Linkedin | typeof Music2 | typeof AtSign> = {
-                    instagram: Instagram,
-                    facebook: Facebook,
-                    threads: Send,
-                    youtube: Youtube,
-                    linkedin: Linkedin,
-                    tiktok: Music2,
-                    x: AtSign,
-                  };
-                  const Icon = IconMap[social.key] || UsersRound;
-                  return (
-                    <div key={social.key} className="flex min-w-0 items-center gap-3 p-3 rounded-lg bg-white border border-[#e2eef0] hover:border-[#0098d9] transition-colors">
-                      <Icon className="size-4 text-[#0098d9] flex-shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#111]">{social.label}</p>
-                        <a
-                          href={social.href}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[11px] text-[#0098d9] hover:underline truncate block"
-                        >
-                          {social.href.replace(/https?:\/\/(www\.)?/, "")}
-                        </a>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Auth Card / Member Panel */}
-          <div className="bg-[#f8fafc] rounded-2xl p-6 md:p-7 border border-[#e2eef0] shadow-sm">
-            {user ? (
-              // Authenticated Member Panel
-              <div className="space-y-6">
-                <div className="flex items-center justify-between border-b border-[#e2eef0] pb-5">
-                  <BrandMark compact />
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${user.role === 'admin' ? 'bg-[#0098d9]/10 text-[#0098d9]' : 'bg-[#168d6d]/10 text-[#168d6d]'}`}>
-                    {user.role === 'admin' ? 'Administrator' : 'Resident Teacher'}
+      <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-10 px-4 py-10 md:px-8 lg:px-12">
+        {user ? (
+          /* -------------------- Authenticated Member Workspace -------------------- */
+          <div className="space-y-10">
+            <div className="no-print grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+              <div className="glass-panel-dark p-6 sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/12 pb-5">
+                  <BrandMark light compact asLink={false} />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-emerald-200">
+                    <span className="size-2 rounded-full bg-emerald-400" />
+                    {user.role === "super_admin"
+                      ? "Super Administrator"
+                      : user.role === "admin"
+                        ? "Administrator"
+                        : user.role === "editor"
+                          ? "Content Editor"
+                          : "Member Account"}
                   </span>
                 </div>
+                <p className="mt-5 text-xs font-extrabold uppercase tracking-wider text-[#7dd3fc]">
+                  Authenticated Session
+                </p>
+                <h1 className="font-display mt-1 text-2xl font-extrabold text-white sm:text-3xl">
+                  Welcome back, {user.name || user.email}
+                </h1>
+                <p className="mt-1 text-sm text-slate-300">Signed in as {user.email}</p>
 
-                <div>
-                  <h2 className="text-2xl font-extrabold text-[#111]">Welcome back,</h2>
-                  <p className="text-lg font-bold text-[#0098d9] mt-1">{user.name || user.email}</p>
-                  <p className="text-xs text-[#6b7280] mt-1">Signed in as {user.email}</p>
-                </div>
-
-                <div className="bg-white rounded-xl p-5 border border-[#e2eef0] space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#6b7280]">Account Role</span>
-                    <span className="font-bold text-[#111] capitalize">{user.role}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#6b7280]">Status</span>
-                    <span className="font-bold text-[#168d6d] flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-[#168d6d]"></span> Active Session
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  {user.role === "admin" && (
-                    <Link
-                      href="/admin"
-                      className="button-primary w-full py-3 flex items-center justify-center gap-2 text-center"
-                    >
-                      <LayoutDashboard className="size-4" /> Open Administrator Portal
+                <div className="mt-6 flex flex-wrap gap-3">
+                  {canOpenAdmin && (
+                    <Link href="/admin" className="button-primary text-xs">
+                      <LayoutDashboard className="size-4" />
+                      Open {user.role === "editor" ? "Editor" : "Administrator"} Portal
                     </Link>
                   )}
-                  <button
-                    onClick={() => logout()}
-                    className="button-secondary w-full py-3 flex items-center justify-center gap-2"
-                  >
-                    <LogOut className="size-4" /> Sign out
+                  <Link href="/register-resident" className="button-ghost-light text-xs">
+                    Resident Registration Form
+                  </Link>
+                  <Link href="/contact" className="button-ghost-light text-xs">
+                    Inquiry & Membership Forms
+                  </Link>
+                  <button type="button" onClick={() => logout()} className="button-ghost-light text-xs">
+                    <LogOut className="size-4" /> Sign Out
                   </button>
                 </div>
               </div>
-            ) : (
-              // Non-authenticated Auth Forms
-              <div>
-                <div className="flex items-center justify-between mb-5">
-                  <BrandMark compact />
-                  <div className="flex items-center gap-1 bg-[#e2eef0]/50 p-1 rounded-lg text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => { setMode("login"); setErrorMsg(null); setSuccessMsg(null); }}
-                      className={`px-3 py-1.5 rounded-md transition-all ${mode === "login" ? "bg-white text-[#0098d9] shadow-xs" : "text-[#6b7280]"}`}
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setMode("register"); setErrorMsg(null); setSuccessMsg(null); }}
-                      className={`px-3 py-1.5 rounded-md transition-all ${mode === "register" ? "bg-white text-[#0098d9] shadow-xs" : "text-[#6b7280]"}`}
-                    >
-                      Register
-                    </button>
+
+              {/* My Submitted Forms & Drafts List */}
+              <div className="glass-panel p-6 text-[#0b2347]">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0284c7]">
+                      Document Records
+                    </p>
+                    <h2 className="font-display text-lg font-extrabold text-[#0b2347]">
+                      My Submitted Forms & Drafts
+                    </h2>
                   </div>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-[#0284c7]">
+                    {submissions.length}
+                  </span>
                 </div>
 
-                <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-[#111] mb-2">
-                  {mode === "login" && "Sign in to continue"}
-                  {mode === "register" && "Create an account"}
-                  {mode === "forgot" && "Reset your password"}
-                  {mode === "reset" && "Set a new password"}
-                </h2>
-                <p className="text-xs text-[#6b7280] mb-6">
-                  {mode === "login" && "Enter your email address or username and your password to access the network."}
-                  {mode === "register" && "Register your profile with your educational email address."}
-                  {mode === "forgot" && "Username or email based password recovery is not available yet. Contact a network administrator for help."}
-                  {mode === "reset" && "Enter your reset verification token and choose a new password."}
-                </p>
-
-                {errorMsg && (
-                  <div className="flex items-start gap-2.5 p-3.5 mb-5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
-                    <AlertCircle className="size-4 flex-shrink-0 mt-0.5" />
-                    <span>{errorMsg}</span>
+                {mySubmissionsQuery.isLoading ? (
+                  <p className="py-8 text-center text-xs text-slate-500">Loading your form records…</p>
+                ) : submissions.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500">
+                    <FileText className="mx-auto mb-2 size-7 text-slate-300" />
+                    No A4 form submissions or drafts recorded under this account yet.
                   </div>
-                )}
-
-                {successMsg && (
-                  <div className="flex items-start gap-2.5 p-3.5 mb-5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-                    <CheckCircle2 className="size-4 flex-shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      <p>{successMsg}</p>
-                      {resetToken && (
-                        <div className="mt-2 pt-2 border-t border-emerald-200">
-                          <p className="font-semibold text-[11px]">Verification code: <code className="bg-emerald-100 px-1.5 py-0.5 rounded text-emerald-900">{resetToken}</code></p>
+                ) : (
+                  <div className="mt-4 max-h-[320px] space-y-2.5 overflow-y-auto pr-1">
+                    {submissions.map((sub) => {
+                      const meta = getA4StatusMeta(sub.status);
+                      return (
+                        <div
+                          key={sub.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-[#0b2347]">{sub.referenceNumber}</span>
+                              <span className={`rounded border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                                {meta.label}
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-xs font-semibold text-slate-700">{sub.formTitle}</p>
+                            {sub.reviewNotes && (
+                              <p className="mt-0.5 text-[11px] text-amber-800">Note: {sub.reviewNotes}</p>
+                            )}
+                          </div>
                           <button
                             type="button"
-                            onClick={() => { setMode("reset"); setErrorMsg(null); }}
-                            className="mt-1 text-xs font-bold text-emerald-700 underline"
+                            onClick={() => setInspectedSubmission(sub)}
+                            className="button-secondary px-3 py-1.5 text-[11px]"
+                          >
+                            View A4 / PDF
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Official A4 Password Update Document */}
+            <div className="mx-auto max-w-[900px]">
+              <A4DocumentShell
+                formCode="PTRP-FORM-04"
+                formType="portal_profile"
+                title="Official Account Security & Password Change Form"
+                instructions="Update your portal account password. Credentials are never written to printed or downloaded PDF copies."
+                referenceNumber={`PTRP-SEC-${user.id}`}
+                status="submitted"
+                issuedDate={issuedDate}
+                onSubmit={handleChangePassword}
+                submitting={changingPassword}
+                submitLabel="Update Password"
+                compact
+                pdfSpec={{
+                  formCode: "PTRP-FORM-04",
+                  title: "Account Security Record",
+                  referenceNumber: `PTRP-SEC-${user.id}`,
+                  status: "submitted",
+                  issuedDate,
+                  applicantName: user.name || undefined,
+                  applicantEmail: user.email || undefined,
+                  sections: [
+                    {
+                      title: "Verified Account Identity",
+                      fields: [
+                        { label: "Account Holder", value: user.name || "—" },
+                        { label: "Email Address", value: user.email || "—" },
+                        { label: "Assigned Role", value: user.role.replace("_", " ") },
+                        { label: "Authentication", value: "Signed HttpOnly Session" },
+                      ],
+                    },
+                  ],
+                }}
+              >
+                <A4Page
+                  pageNumber={1}
+                  totalPages={1}
+                  formCode="PTRP-FORM-04"
+                  title="Official Account Security & Password Change Form"
+                  subtitle="Authorized Member Credential Administration Sheet"
+                  referenceNumber={`PTRP-SEC-${user.id}`}
+                  status="submitted"
+                  issuedDate={issuedDate}
+                >
+                  <A4Section number={1} title="Authenticated Member Particulars">
+                    <A4FieldGrid columns={2}>
+                      <A4Input label="Full Name" value={user.name || ""} onChange={() => {}} disabled />
+                      <A4Input label="Account Email" value={user.email || ""} onChange={() => {}} disabled />
+                      <A4Input label="Role Permission" value={user.role.replace("_", " ").toUpperCase()} onChange={() => {}} disabled />
+                      <A4Input label="Session Type" value="Signed HttpOnly Cookie" onChange={() => {}} disabled />
+                    </A4FieldGrid>
+                  </A4Section>
+
+                  <A4Section number={2} title="Change Account Password">
+                    <A4FieldGrid columns={1}>
+                      <A4Input
+                        label="Current Password"
+                        type="password"
+                        required
+                        value={currentPassword}
+                        onChange={setCurrentPassword}
+                        placeholder="Enter current password"
+                      />
+                    </A4FieldGrid>
+                    <A4FieldGrid columns={2}>
+                      <A4Input
+                        label="New Password (minimum 8 characters)"
+                        type="password"
+                        required
+                        value={newPassword}
+                        onChange={setNewPassword}
+                        placeholder="Enter new password"
+                      />
+                      <A4Input
+                        label="Confirm New Password"
+                        type="password"
+                        required
+                        value={confirmNewPassword}
+                        onChange={setConfirmNewPassword}
+                        placeholder="Re-enter new password"
+                      />
+                    </A4FieldGrid>
+                  </A4Section>
+                </A4Page>
+              </A4DocumentShell>
+            </div>
+          </div>
+        ) : (
+          /* -------------------- Unauthenticated Split Portal + A4 Form -------------------- */
+          <div className="grid w-full gap-10 lg:grid-cols-[0.88fr_1.12fr] lg:items-start lg:gap-12">
+            <div className="no-print space-y-7 pt-2">
+              <div>
+                <span className="glass-pill">
+                  <Lock className="size-3.5 text-[#38bdf8]" /> Secure Institutional Portal
+                </span>
+                <h1 className="font-display mt-5 text-3xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-4xl lg:text-5xl">
+                  Enter the PTR Alumni Network
+                </h1>
+                <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-200/90 sm:text-lg">
+                  One trusted workspace for resident teachers, programme editors, and administrators supporting primary education across Rwanda.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { number: "100", label: "Resident Teachers" },
+                  { number: "17", label: "Model Schools" },
+                  { number: "2", label: "Host TTCs" },
+                ].map((stat) => (
+                  <div key={stat.label} className="glass-panel-dark p-4 sm:p-5">
+                    <p className="font-display tabular-nums text-2xl font-extrabold text-[#7dd3fc] sm:text-3xl">
+                      {stat.number}
+                    </p>
+                    <p className="mt-1 text-[0.66rem] font-bold uppercase tracking-wider text-slate-200">{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="glass-panel-dark p-6">
+                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#7dd3fc]">Authorized Access</p>
+                <ul className="mt-4 space-y-2.5 text-sm text-slate-200/90">
+                  <li className="flex items-start gap-3">
+                    <UsersRound className="mt-0.5 size-4 shrink-0 text-[#38bdf8]" />
+                    <span>Resident teachers & PTRP graduates managing their submitted forms</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <UsersRound className="mt-0.5 size-4 shrink-0 text-[#38bdf8]" />
+                    <span>Content editors managing page layouts, banners, media, and navigation</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#38bdf8]" />
+                    <span>Authorized PTR Alumni Network administrators</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="hidden sm:block">
+                <p className="mb-3 text-[0.65rem] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+                  Official Community Channels
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {socialLinks.map((social) => {
+                    const Icon = socialIconMap[social.key] || UsersRound;
+                    return (
+                      <a
+                        key={social.key}
+                        href={social.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/14 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-md transition hover:border-[#7dd3fc] hover:text-white"
+                      >
+                        <Icon className="size-3.5 text-[#7dd3fc]" />
+                        {social.label}
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive A4 Institutional Access & Registration Credential Sheet */}
+            <div>
+              <A4DocumentShell
+                formCode="PTRP-PORTAL"
+                formType="portal_auth"
+                title={
+                  mode === "login"
+                    ? "Portal Sign-In Authorization Form"
+                    : mode === "register"
+                      ? "Member Account Registration Form"
+                      : mode === "forgot"
+                        ? "Password Recovery Request"
+                        : "Password Reset Verification"
+                }
+                referenceNumber={`PTRP-AUTH-${issuedDate.replace(/-/g, "")}`}
+                status="draft"
+                issuedDate={issuedDate}
+                compact
+                pdfSpec={{
+                  formCode: "PTRP-PORTAL",
+                  title: "PTR Alumni Network — Portal Access Form",
+                  referenceNumber: `PTRP-AUTH-${issuedDate.replace(/-/g, "")}`,
+                  status: "draft",
+                  issuedDate,
+                  sections: [
+                    {
+                      title: "Account Mode & Identifier",
+                      fields: [
+                        { label: "Request Type", value: mode.toUpperCase() },
+                        { label: "Account Email / Username", value: username || "—" },
+                        ...(name ? [{ label: "Full Name", value: name }] : []),
+                      ],
+                    },
+                  ],
+                }}
+              >
+                <A4Page
+                  pageNumber={1}
+                  totalPages={1}
+                  formCode="PTRP-PORTAL"
+                  title={
+                    mode === "login"
+                      ? "Official Portal Sign-In Sheet"
+                      : mode === "register"
+                        ? "Official Member Account Registration"
+                        : "Account Password Recovery Form"
+                  }
+                  subtitle={`${brand.name} · Primary Teacher Residency Program`}
+                  referenceNumber={`PTRP-AUTH-${issuedDate.replace(/-/g, "")}`}
+                  status="draft"
+                  issuedDate={issuedDate}
+                >
+                  <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("login");
+                          setErrorMsg(null);
+                          setSuccessMsg(null);
+                        }}
+                        className={`rounded-md px-3.5 py-1.5 transition ${
+                          mode === "login" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"
+                        }`}
+                      >
+                        Sign In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("register");
+                          setErrorMsg(null);
+                          setSuccessMsg(null);
+                        }}
+                        className={`rounded-md px-3.5 py-1.5 transition ${
+                          mode === "register" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"
+                        }`}
+                      >
+                        Register Account
+                      </button>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Signed HttpOnly Session
+                    </span>
+                  </div>
+
+                  {errorMsg && (
+                    <div
+                      role="alert"
+                      className="mb-3 flex items-start gap-2 rounded border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                    >
+                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
+
+                  {successMsg && (
+                    <div
+                      role="status"
+                      className="mb-3 flex items-start gap-2 rounded border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900"
+                    >
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                      <div>
+                        <p>{successMsg}</p>
+                        {resetToken && (
+                          <button
+                            type="button"
+                            onClick={() => setMode("reset")}
+                            className="mt-1 font-bold text-emerald-700 underline"
                           >
                             Proceed to set new password →
                           </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Form based on mode */}
-                <div className="bg-white rounded-xl p-6 border border-[#d1d5db] shadow-xs">
-                  {mode === "login" && (
-                    <form onSubmit={handleLogin} noValidate aria-busy={submitting} className="space-y-5">
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="portal-login-identifier" className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Email or Username</label>
-                        <input
-                          id="portal-login-identifier"
-                          name="identifier"
-                          type="text"
-                          inputMode="email"
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          value={username}
-                          onChange={(e) => setUsername(e.target.value)}
-                          placeholder="you@example.com or username"
-                          autoComplete="username"
-                          disabled={submitting}
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-base sm:text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
+                        )}
                       </div>
+                    </div>
+                  )}
 
-                      <div className="flex flex-col gap-1.5">
-                        <label htmlFor="portal-login-password" className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Password</label>
-                        <div className="relative">
-                          <input
-                            id="portal-login-password"
-                            name="password"
-                            type={showPassword ? "text" : "password"}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Enter your password"
-                            autoComplete="current-password"
-                            disabled={submitting}
-                            className="w-full px-4 py-2.5 pr-24 border border-[#d1d5db] rounded-lg text-base sm:text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
+                  {mode === "login" && (
+                    <form onSubmit={handleLogin} noValidate className="space-y-4">
+                      <A4Section number={1} title="Member / Administrator Credentials">
+                        <A4FieldGrid columns={1}>
+                          <A4Input
+                            label="Email Address or Username"
+                            required
+                            value={username}
+                            onChange={setUsername}
+                            placeholder="you@example.com or username"
+                            autoComplete="username"
                           />
+                          <div className="a4-field">
+                            <label htmlFor="portal-login-password" className="a4-field-label">
+                              Password <span className="text-rose-600">*</span>
+                            </label>
+                            <div className="relative">
+                              <input
+                                id="portal-login-password"
+                                type={showPassword ? "text" : "password"}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Enter your password"
+                                autoComplete="current-password"
+                                className="a4-input pr-20"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                className="no-print absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-bold text-[#0284c7] hover:bg-sky-50"
+                              >
+                                {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                                {showPassword ? "Hide" : "Show"}
+                              </button>
+                            </div>
+                          </div>
+                        </A4FieldGrid>
+                        <div className="no-print flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
                           <button
                             type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            aria-label={showPassword ? "Hide password" : "Show password"}
-                            aria-pressed={showPassword}
-                            aria-controls="portal-login-password"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-2 py-1 text-xs font-bold text-[#0098d9]"
+                            onClick={() => {
+                              setMode("forgot");
+                              setErrorMsg(null);
+                              setSuccessMsg(null);
+                            }}
+                            className="inline-flex items-center gap-1 font-bold text-[#0284c7] hover:underline"
                           >
-                            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                            {showPassword ? "Hide" : "Show"}
+                            <KeyRound className="size-3.5" /> Forgot password?
+                          </button>
+                          <button type="submit" disabled={submitting} className="button-primary px-5 py-2.5 text-xs">
+                            {submitting ? <Loader2 className="size-4 animate-spin" /> : "Sign In"}
                           </button>
                         </div>
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs pt-1">
-                        <span className="text-[#6b7280]">Contact a network administrator for account support.</span>
-                        <button
-                          type="button"
-                          onClick={() => { setMode("forgot"); setErrorMsg(null); setSuccessMsg(null); }}
-                          className="font-bold text-[#0098d9] hover:underline"
-                        >
-                          Forgot password?
-                        </button>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="button-primary w-full py-3 font-bold text-sm tracking-wide disabled:opacity-50"
-                      >
-                        {submitting ? <span className="inline-flex items-center justify-center gap-2"><Loader2 className="size-4 animate-spin" /> Logging in…</span> : "Login"}
-                      </button>
+                      </A4Section>
                     </form>
                   )}
 
                   {mode === "register" && (
-                    <form onSubmit={handleRegister} className="space-y-4">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Full Name</label>
-                        <input
-                          type="text"
-                          required
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Jane Doe"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Email address</label>
-                        <input
-                          type="email"
-                          required
-                          value={username}
-                          onChange={(e) => setUsername(e.target.value)}
-                          placeholder="name@school.rw"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Password (min 8 chars)</label>
-                        <input
-                          type="password"
-                          required
-                          minLength={8}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Confirm Password</label>
-                        <input
-                          type="password"
-                          required
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          placeholder="••••••••"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="button-primary w-full py-3 font-bold text-sm tracking-wide disabled:opacity-50 mt-2"
-                      >
-                        {submitting ? "Creating account…" : "Register Account"}
-                      </button>
+                    <form onSubmit={handleRegister} noValidate className="space-y-4">
+                      <A4Section number={1} title="New Member Account Details">
+                        <A4FieldGrid columns={2}>
+                          <A4Input
+                            label="Full Name"
+                            required
+                            value={name}
+                            onChange={setName}
+                            placeholder="Your full name"
+                          />
+                          <A4Input
+                            label="Email Address"
+                            type="email"
+                            required
+                            value={username}
+                            onChange={setUsername}
+                            placeholder="name@school.rw"
+                          />
+                          <A4Input
+                            label="Password (min 8 characters)"
+                            type="password"
+                            required
+                            value={password}
+                            onChange={setPassword}
+                            placeholder="••••••••"
+                          />
+                          <A4Input
+                            label="Confirm Password"
+                            type="password"
+                            required
+                            value={confirmPassword}
+                            onChange={setConfirmPassword}
+                            placeholder="••••••••"
+                          />
+                        </A4FieldGrid>
+                        <div className="no-print flex justify-end pt-2">
+                          <button type="submit" disabled={submitting} className="button-primary px-5 py-2.5 text-xs">
+                            {submitting ? <Loader2 className="size-4 animate-spin" /> : "Register Account"}
+                          </button>
+                        </div>
+                      </A4Section>
                     </form>
                   )}
 
                   {mode === "forgot" && (
                     <form onSubmit={handleForgot} className="space-y-4">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Account Email</label>
-                        <input
-                          type="email"
-                          required
-                          value={username}
-                          onChange={(e) => setUsername(e.target.value)}
-                          placeholder="name@school.rw"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="button-primary w-full py-3 font-bold text-sm tracking-wide disabled:opacity-50"
-                      >
-                        {submitting ? "Requesting reset…" : "Request Password Reset"}
-                      </button>
-
-                      <div className="flex items-center justify-between text-xs pt-2">
-                        <button
-                          type="button"
-                          onClick={() => { setMode("login"); setErrorMsg(null); setSuccessMsg(null); }}
-                          className="font-bold text-[#6b7280] hover:underline"
-                        >
-                          ← Back to sign in
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setMode("reset"); setErrorMsg(null); setSuccessMsg(null); }}
-                          className="font-bold text-[#0098d9] hover:underline"
-                        >
-                          Already have code?
-                        </button>
-                      </div>
+                      <A4Section number={1} title="Account Recovery Details">
+                        <A4FieldGrid columns={1}>
+                          <A4Input
+                            label="Registered Account Email"
+                            type="email"
+                            required
+                            value={username}
+                            onChange={setUsername}
+                            placeholder="name@school.rw"
+                          />
+                        </A4FieldGrid>
+                        <div className="no-print flex items-center justify-between pt-2 text-xs">
+                          <button type="button" onClick={() => setMode("login")} className="font-bold text-slate-600 hover:underline">
+                            ← Back to Sign In
+                          </button>
+                          <button type="submit" disabled={submitting} className="button-primary px-5 py-2.5 text-xs">
+                            {submitting ? "Submitting…" : "Request Recovery"}
+                          </button>
+                        </div>
+                      </A4Section>
                     </form>
                   )}
 
                   {mode === "reset" && (
                     <form onSubmit={handleReset} className="space-y-4">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Reset Token / Code</label>
-                        <input
-                          type="text"
-                          required
-                          value={resetToken}
-                          onChange={(e) => setResetToken(e.target.value)}
-                          placeholder="Paste reset token here"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all font-mono text-xs"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">New Password (min 8 chars)</label>
-                        <input
-                          type="password"
-                          required
-                          minLength={8}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Confirm New Password</label>
-                        <input
-                          type="password"
-                          required
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          placeholder="••••••••"
-                          className="px-4 py-2.5 border border-[#d1d5db] rounded-lg text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="button-primary w-full py-3 font-bold text-sm tracking-wide disabled:opacity-50"
-                      >
-                        {submitting ? "Updating password…" : "Save New Password"}
-                      </button>
-
-                      <div className="text-center pt-2">
-                        <button
-                          type="button"
-                          onClick={() => { setMode("login"); setErrorMsg(null); setSuccessMsg(null); }}
-                          className="text-xs font-bold text-[#6b7280] hover:underline"
-                        >
-                          ← Back to sign in
-                        </button>
-                      </div>
+                      <A4Section number={1} title="Verification Token & New Password">
+                        <A4FieldGrid columns={1}>
+                          <A4Input
+                            label="Reset Token / Code"
+                            required
+                            value={resetToken}
+                            onChange={setResetToken}
+                            placeholder="Paste reset token"
+                          />
+                        </A4FieldGrid>
+                        <A4FieldGrid columns={2}>
+                          <A4Input
+                            label="New Password (8+ chars)"
+                            type="password"
+                            required
+                            value={password}
+                            onChange={setPassword}
+                            placeholder="••••••••"
+                          />
+                          <A4Input
+                            label="Confirm Password"
+                            type="password"
+                            required
+                            value={confirmPassword}
+                            onChange={setConfirmPassword}
+                            placeholder="••••••••"
+                          />
+                        </A4FieldGrid>
+                        <div className="no-print flex items-center justify-between pt-2 text-xs">
+                          <button type="button" onClick={() => setMode("login")} className="font-bold text-slate-600 hover:underline">
+                            ← Back to Sign In
+                          </button>
+                          <button type="submit" disabled={submitting} className="button-primary px-5 py-2.5 text-xs">
+                            {submitting ? "Updating…" : "Save New Password"}
+                          </button>
+                        </div>
+                      </A4Section>
                     </form>
                   )}
-                </div>
 
-                <div className="border-t border-[#e2eef0] pt-6 mt-6">
-                  <p className="text-xs text-[#6b7280] text-center mb-3">
-                    Need assistance accessing your account? Contact the program administrator.
-                  </p>
-                  <Link href="/" className="block text-center text-xs font-bold text-[#0098d9] hover:underline">
-                    Return to public website →
-                  </Link>
-                </div>
-              </div>
-            )}
+                  <A4Section title="Institutional Notice">
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      Portal credentials grant authorized access to PTR Alumni Network records. Need assistance? Contact{" "}
+                      <Link href="/contact" className="font-bold text-[#0284c7] underline">
+                        network support
+                      </Link>
+                      .
+                    </p>
+                  </A4Section>
+                </A4Page>
+              </A4DocumentShell>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modal to inspect any submitted A4 Form */}
+      {inspectedSubmission && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-6"
+          onClick={() => setInspectedSubmission(null)}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-[920px] overflow-y-auto rounded-2xl bg-[#eef3f8] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="no-print mb-3 flex items-center justify-between">
+              <h3 className="font-display text-base font-extrabold text-[#0b2347]">
+                Official Document Copy — {inspectedSubmission.referenceNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInspectedSubmission(null)}
+                className="rounded-lg bg-white p-1.5 text-slate-600 shadow-xs hover:bg-slate-100"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <A4SubmissionDocumentView record={inspectedSubmission} />
           </div>
         </div>
-      </div>
+      )}
     </main>
   );
 }

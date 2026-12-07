@@ -6,18 +6,21 @@ import {
   Camera,
   Mail,
   Phone,
+  Search,
   ShieldCheck,
   Target,
   UserRound,
   UsersRound,
 } from "lucide-react";
+import { GlassPanel } from "@/components/ptrp/DesignSystem";
+import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
 import { PageHero } from "@/components/ptrp/PageHero";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 import { SectionHeading } from "@/components/ptrp/SectionHeading";
 import {
   coordinatorsPlaceholder,
   mentorsPlaceholder,
-  ProgramTeamMember,
+  type ProgramTeamMember,
 } from "@/data/ptrp";
 import { queryKeys, useApiQuery } from "@/lib/api";
 
@@ -26,8 +29,8 @@ const coordinatorOrganizations = ["TTC De La Salle Byumba", "SAVE"];
 
 const roleBadge = (role: ProgramTeamMember["role"]) =>
   role === "coordinator"
-    ? { label: "Coordinator of PTRP", color: "bg-[#0098d9]/10 text-[#0098d9]" }
-    : { label: "Program Mentor", color: "bg-[#168d6d]/10 text-[#168d6d]" };
+    ? { label: "Coordinator of PTRP", color: "bg-[#0098d9]/90 text-white border border-white/25" }
+    : { label: "Program Mentor", color: "bg-teal-600/90 text-white border border-white/25" };
 
 export default function ProgramTeamPage() {
   const [query, setQuery] = useState("");
@@ -51,202 +54,202 @@ export default function ProgramTeamPage() {
     });
   }, [allMembers, query, orgFilter, roleFilter]);
 
-  const visibleCoordinators = filtered.filter((member) => member.role === "coordinator" && member.isVisible && member.status === "published");
-  const visibleMentors = filtered.filter((member) => member.role === "mentor" && member.isVisible && member.status === "published");
+  const visibleCoordinators = filtered.filter(
+    (member) => member.role === "coordinator" && member.isVisible && member.status === "published",
+  );
+  const visibleMentors = filtered.filter(
+    (member) => member.role === "mentor" && member.isVisible && member.status === "published",
+  );
 
-  return <main>
-    <PageHero
-      eyebrow="Program Team"
-      title="Meet our program coordinators and mentors."
-      description="PTRP program coordinators and mentors guide resident teachers through classroom practice, mentorship, and professional growth at TTC De La Salle Byumba and SAVE."
-      image="/manus-storage/ptrp-residents-1.jpg"
-      imageAlt="PTRP program team - coordinators and mentors"
-      imageCredit="Photo: MINEDUC · PTR Alumni Network"
-    >
-      <Link href="/contact" className="button-ghost-light">Contact the program <ArrowUpRight className="size-4" /></Link>
-    </PageHero>
+  return (
+    <main>
+      <PageHero
+        eyebrow="Programme Team"
+        title="Meet Our Programme Coordinators and Mentors"
+        description="PTRP coordinators and mentors guide resident teachers through structured instruction, school placements, and classroom mentorship at TTC de la Salle Byumba and TTC Save."
+        meta="TTC de la Salle Byumba · TTC Save"
+        icon={Building2}
+      >
+        <a href="#team" className="button-primary">
+          Explore Team Directory <ArrowUpRight className="size-4" />
+        </a>
+        <Link href="/contact" className="button-ghost-light">
+          Contact the Programme
+        </Link>
+      </PageHero>
 
-    <section className="bg-white py-14 md:py-20">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-12">
-          <div>
-            <SectionHeading eyebrow="Program leadership" title="Who guides the residency." />
-            <p className="mt-4 text-[1.02rem] leading-[1.8] text-[#4b5563]">
-              Program coordinators at TTC De La Salle Byumba and SAVE guide the residency. Program mentors work directly with residents during guided classroom practice.
-            </p>
-            <div className="mt-8 grid gap-3 sm:grid-cols-2">
-              {coordinatorOrganizations.map((org) => {
-                const count = coordinators.filter((member) => member.organization === org).length;
-                return (
-                  <div key={org} className="border border-[#e2eef0] bg-[#f8fbfc] p-5">
-                    <p className="text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#0098d9]">{org}</p>
-                    <p className="mt-2 text-base font-extrabold leading-tight tracking-[-0.02em] text-[#0b2347]">{count} team member(s)</p>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-6 flex items-start gap-3 border border-[#f0d9a8] bg-[#fffaf0] p-5 text-sm leading-7 text-[#7a5a1f]">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#c88a20]" />
-              <p>
-                <strong>Profile status:</strong> Coordinator profiles are published. Mentor profiles are drafts awaiting administrator review and completion. Contact details are only shown when provided by an administrator.
+      <section className="bg-[#f5f9fc] py-20 md:py-24">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-14">
+            <div>
+              <SectionHeading eyebrow="Programme Leadership" title="Who guides the residency." />
+              <p className="mt-5 text-[1.02rem] leading-[1.85] text-[#475b70]">
+                Programme coordinators at TTC de la Salle Byumba and SAVE oversee residency operations and school partnerships, while programme mentors coach resident teachers directly inside demonstration classrooms.
               </p>
-            </div>
-          </div>
-
-          <div className="border border-[#dce8ed] bg-[#0b2347] p-7 text-white sm:p-9">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="eyebrow text-[#38bdf8]">About the program team</p>
-                <h2 className="mt-4 text-2xl font-extrabold tracking-[-0.04em]">Roles and responsibilities.</h2>
+              <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                {coordinatorOrganizations.map((org) => {
+                  const count = coordinators.filter((member) => member.organization === org).length;
+                  return (
+                    <GlassPanel key={org} tone="light" className="p-5">
+                      <p className="text-[0.64rem] font-extrabold uppercase tracking-wider text-[#0284c7]">{org}</p>
+                      <p className="font-display tabular-nums mt-1.5 text-lg font-extrabold text-[#0b2347]">
+                        {count} Coordinator{count === 1 ? "" : "s"}
+                      </p>
+                    </GlassPanel>
+                  );
+                })}
               </div>
-              <Building2 className="size-9 shrink-0 text-[#38bdf8]" />
+              <div className="mt-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/75 p-5 text-xs leading-relaxed text-amber-900">
+                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-amber-600" />
+                <p>
+                  <strong>Profile status:</strong> Verified coordinator records are published below. Mentor profiles remain in draft until reviewed and published by administrators.
+                </p>
+              </div>
             </div>
-            <ul className="mt-7 grid gap-3 sm:grid-cols-2">
-              {[
-                { title: "Program Coordinator", body: "Coordinates residency activities and school partnerships at their organization.", icon: Target },
-                { title: "Program Mentor", body: "Mentors resident teachers during guided classroom practice.", icon: UserRound },
-              ].map((item) => (
-                <li key={item.title} className="flex items-center gap-2.5 border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[0.78rem] font-semibold text-white/70">
-                  <item.icon className="size-1.5 shrink-0 bg-[#38bdf8]" /> {item.title}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-8 border-t border-white/10 pt-5">
-              <p className="text-[0.7rem] leading-6 text-white/50">Team profiles are managed by administrators in the Admin Portal. Contact a network administrator for updates or additions.</p>
+
+            <div className="rounded-2xl border border-[#0b2347] bg-gradient-to-br from-[#06142e] via-[#0b2347] to-[#113968] p-7 text-white shadow-xl sm:p-9">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="glass-pill">Team Structure</span>
+                  <h2 className="font-display mt-4 text-2xl font-extrabold text-white">Roles and responsibilities.</h2>
+                </div>
+                <Building2 className="size-9 shrink-0 text-[#7dd3fc]" />
+              </div>
+              <div className="mt-6 grid gap-3.5">
+                {[
+                  {
+                    title: "Programme Coordinator",
+                    body: "Coordinates residency instruction, demonstration school placements, and cohort support at each host college.",
+                    icon: Target,
+                  },
+                  {
+                    title: "Programme Mentor",
+                    body: "Observes lessons, models learner-centred teaching, and mentors resident teachers during classroom practice.",
+                    icon: UserRound,
+                  },
+                ].map((item) => (
+                  <div key={item.title} className="rounded-xl border border-white/12 bg-white/[0.06] p-4">
+                    <div className="flex items-center gap-2.5">
+                      <item.icon className="size-4 text-[#7dd3fc]" />
+                      <h3 className="font-display text-sm font-extrabold text-white">{item.title}</h3>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-200/85">{item.body}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section id="team" className="scroll-mt-24 bg-[#f6fafb] py-14 md:py-20">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading
-          eyebrow="Program Team Directory"
-          title="Coordinators and mentors by organization."
-          body="Filter by organization or role to explore the program team. Published profiles are shown below."
-        />
+      <section id="team" className="scroll-mt-24 bg-white py-20 md:py-24">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            eyebrow="Team Directory"
+            title="Coordinators and mentors by organization."
+            body="Filter by host organization or role to explore published leadership profiles."
+          />
 
-        <div className="mt-8 grid gap-3 border border-[#e2eef0] bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
-          <label className="flex items-center gap-3 border border-[#d1d5db] px-3 py-2.5">
-            <UsersRound className="size-4 shrink-0 text-[#0098d9]" />
-            <span className="sr-only">Search team members</span>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by name or organization..."
-              className="w-full bg-transparent text-sm text-[#0b2347] outline-none placeholder:text-[#9aabba]"
-            />
-          </label>
-          <label className="flex items-center gap-3 border border-[#d1d5db] px-3 py-2.5">
-            <Building2 className="size-4 shrink-0 text-[#0098d9]" />
-            <span className="sr-only">Filter by organization</span>
-            <select
-              value={orgFilter}
-              onChange={(event) => setOrgFilter(event.target.value)}
-              className="w-full bg-transparent text-sm font-semibold text-[#0b2347] outline-none"
-            >
-              {organizations.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className="flex items-center gap-3 border border-[#d1d5db] px-3 py-2.5">
-            <ShieldCheck className="size-4 shrink-0 text-[#0098d9]" />
-            <span className="sr-only">Filter by role</span>
-            <select
-              value={roleFilter}
-              onChange={(event) => setRoleFilter(event.target.value)}
-              className="w-full bg-transparent text-sm font-semibold text-[#0b2347] outline-none"
-            >
-              <option value="All">All roles</option>
-              <option value="coordinator">Program Coordinator</option>
-              <option value="mentor">Program Mentor</option>
-            </select>
-          </label>
-        </div>
+          <GlassPanel tone="frost" className="mt-8 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+            <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus-within:border-[#0098d9]">
+              <Search className="size-4 shrink-0 text-[#0284c7]" />
+              <span className="sr-only">Search team members</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by name or organization…"
+                className="w-full bg-transparent text-sm text-[#0b2347] outline-none placeholder:text-slate-400"
+              />
+            </label>
+            <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus-within:border-[#0098d9]">
+              <Building2 className="size-4 shrink-0 text-[#0284c7]" />
+              <span className="sr-only">Filter by organization</span>
+              <select
+                value={orgFilter}
+                onChange={(event) => setOrgFilter(event.target.value)}
+                className="w-full bg-transparent text-sm font-semibold text-[#0b2347] outline-none"
+              >
+                {organizations.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 focus-within:border-[#0098d9]">
+              <ShieldCheck className="size-4 shrink-0 text-[#0284c7]" />
+              <span className="sr-only">Filter by role</span>
+              <select
+                value={roleFilter}
+                onChange={(event) => setRoleFilter(event.target.value)}
+                className="w-full bg-transparent text-sm font-semibold text-[#0b2347] outline-none"
+              >
+                <option value="All">All roles</option>
+                <option value="coordinator">Program Coordinator</option>
+                <option value="mentor">Program Mentor</option>
+              </select>
+            </label>
+          </GlassPanel>
 
-        {(coordinatorQuery.isError || mentorQuery.isError) && (
-          <p role="status" className="mt-5 border border-[#f0d9a8] bg-[#fffaf0] px-4 py-3 text-sm text-[#7a5a1f]">
-            The live team directory could not be refreshed. Showing the verified coordinator details and available profile information.
-          </p>
-        )}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[0.66rem] font-extrabold uppercase tracking-[0.1em] text-[#7b8da2]">
-            {visibleCoordinators.length} coordinators · {visibleMentors.length} published mentors
-          </p>
-        </div>
-
-        <section className="mt-7" aria-labelledby="coordinators-heading">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="eyebrow text-[#0098d9]">Program leadership</p>
-              <h3 id="coordinators-heading" className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-[#0b2347]">PTRP Program Coordinators</h3>
-            </div>
-            <span className="text-xs font-semibold text-[#7b8da2]">{visibleCoordinators.length} profiles</span>
-          </div>
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            {visibleCoordinators.length ? visibleCoordinators.map((member) => (
-              <TeamMemberCard key={member.id} member={member} />
-            )) : (
-              <p className="md:col-span-2 rounded-xl border border-dashed border-[#d1d5db] bg-white p-8 text-center text-sm text-[#7b8da2]">
-                No published coordinator profiles match those filters.
-              </p>
-            )}
-          </div>
-        </section>
-
-        <section className="mt-10 border-t border-[#e2eef0] pt-7" aria-labelledby="mentors-heading">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="eyebrow text-[#168d6d]">Separate directory</p>
-              <h3 id="mentors-heading" className="mt-2 text-2xl font-extrabold tracking-[-0.04em] text-[#0b2347]">PTRP Program Mentors</h3>
-            </div>
-            <span className="text-xs font-semibold text-[#7b8da2]">{visibleMentors.length} published profiles</span>
-          </div>
-          {visibleMentors.length ? (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleMentors.map((member) => <TeamMemberCard key={member.id} member={member} />)}
-            </div>
-          ) : (
-            <p className="mt-5 rounded-xl border border-dashed border-[#d1d5db] bg-white p-6 text-sm leading-6 text-[#7b8da2]">
-              Mentor profiles remain in their separate administrator-managed section and will appear here when published.
+          {(coordinatorQuery.isError || mentorQuery.isError) && (
+            <p role="status" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+              The live team directory could not be refreshed. Showing verified coordinator records.
             </p>
           )}
-        </section>
-      </div>
-    </section>
 
-    <section className="bg-white py-14 md:py-20">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-6 lg:grid-cols-3">
-          {[
-            {
-              icon: Building2,
-              title: "Two host organizations",
-              body: "Coordinators and mentors serve at TTC De La Salle Byumba and SAVE, the PTRP host Teacher Training Colleges.",
-            },
-            {
-              icon: UsersRound,
-              title: "Mentor-guided practice",
-              body: "Resident teachers learn through guided classroom practice alongside trained mentors.",
-            },
-            {
-              icon: ShieldCheck,
-              title: "Administrator-managed",
-              body: "Team profiles are created, updated, and published by administrators in the Admin Portal.",
-            },
-          ].map((item) => (
-            <div key={item.title} className="border border-[#e2eef0] bg-[#f8fbfc] p-6 rounded-xl">
-              <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9] rounded-lg">
-                <item.icon className="size-5" />
-              </span>
-              <h3 className="mt-6 text-lg font-extrabold tracking-[-0.03em] text-[#0b2347]">{item.title}</h3>
-              <p className="mt-3 text-sm leading-6 text-[#4b5563]">{item.body}</p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="tabular-nums text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              {visibleCoordinators.length} coordinators · {visibleMentors.length} published mentors
+            </p>
+          </div>
+
+          <section className="mt-8" aria-labelledby="coordinators-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">Programme Leadership</p>
+                <h3 id="coordinators-heading" className="font-display mt-1.5 text-2xl font-extrabold text-[#0b2347]">
+                  PTRP Programme Coordinators
+                </h3>
+              </div>
+              <span className="tabular-nums text-xs font-semibold text-slate-500">{visibleCoordinators.length} profiles</span>
             </div>
-          ))}
+            <div className="mt-6 grid gap-6 md:grid-cols-2">
+              {visibleCoordinators.length ? (
+                visibleCoordinators.map((member) => <TeamMemberCard key={member.id} member={member} />)
+              ) : (
+                <p className="md:col-span-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500">
+                  No published coordinator profiles match those filters.
+                </p>
+              )}
+            </div>
+          </section>
+
+          <section className="mt-12 border-t border-slate-200/80 pt-10" aria-labelledby="mentors-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-teal-700">Mentor Directory</p>
+                <h3 id="mentors-heading" className="font-display mt-1.5 text-2xl font-extrabold text-[#0b2347]">
+                  PTRP Programme Mentors
+                </h3>
+              </div>
+              <span className="tabular-nums text-xs font-semibold text-slate-500">{visibleMentors.length} published profiles</span>
+            </div>
+            {visibleMentors.length ? (
+              <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleMentors.map((member) => (
+                  <TeamMemberCard key={member.id} member={member} />
+                ))}
+              </div>
+            ) : (
+              <p className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm leading-6 text-slate-600">
+                Mentor profiles remain in their administrator-managed review queue and will appear here once published.
+              </p>
+            )}
+          </section>
         </div>
-      </div>
-    </section>
-  </main>;
+      </section>
+    </main>
+  );
 }
 
 function TeamMemberCard({ member }: { member: ProgramTeamMember }) {
@@ -255,59 +258,67 @@ function TeamMemberCard({ member }: { member: ProgramTeamMember }) {
   const phoneDigits = member.phone?.replace(/\D/g, "");
 
   return (
-    <article className="overflow-hidden rounded-xl border border-[#dce8ed] bg-white shadow-sm transition-shadow hover:shadow-lg">
-      <div className="relative aspect-[16/9] overflow-hidden bg-[#e8f2f6]">
+    <article className="surface-card glass-card-hover overflow-visible">
+      <div className="relative p-2 pb-0">
         {member.photoUrl ? (
-          <PublicImage
+          <HoverPreviewImage
             src={member.photoUrl}
             alt={`Portrait of ${member.fullName}`}
-            className="h-full w-full object-cover object-center"
+            aspectClassName="aspect-[16/10]"
+            objectPosition="center 20%"
             loading="lazy"
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-[#0098d9]">
+          <div className="flex aspect-[16/10] flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#071935] via-[#0e325c] to-[#0284c7] text-[#7dd3fc]">
             <Camera className="size-9" strokeWidth={1.5} />
-            <span className="text-xs font-bold">Profile photo not yet provided</span>
+            <span className="text-xs font-semibold text-slate-200/80">Official portrait pending</span>
           </div>
         )}
-        <span className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[0.62rem] font-extrabold uppercase tracking-[0.08em] ${roleInfo.color}`}>
+        <span
+          className={`pointer-events-none absolute left-5 top-5 z-20 rounded-full px-3 py-1 text-[0.62rem] font-extrabold uppercase tracking-wider backdrop-blur-md ${roleInfo.color}`}
+        >
           {roleInfo.label}
         </span>
       </div>
-      <div className="p-5 sm:p-6">
-        <h4 className="text-xl font-extrabold leading-tight tracking-[-0.035em] text-[#0b2347]">{member.fullName}</h4>
-        <p className="mt-2 text-[0.68rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]">{member.organization}</p>
+      <div className="p-6">
+        <h4 className="font-display text-xl font-extrabold text-[#0b2347]">{member.fullName}</h4>
+        <p className="mt-1 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">{member.organization}</p>
         {!isCoordinator && member.responsibilities && (
-          <p className="mt-3 text-sm leading-6 text-[#4b5563]">{member.responsibilities}</p>
+          <p className="mt-3 text-sm leading-6 text-[#52677d]">{member.responsibilities}</p>
         )}
-        <div className="mt-5 grid gap-3 border-t border-[#eef2f5] pt-4 text-sm">
+        <div className="mt-5 grid gap-2.5 border-t border-slate-100 pt-4 text-sm">
           {member.email ? (
-            <a href={`mailto:${member.email}`} className="flex min-w-0 items-center gap-2.5 font-semibold text-[#264665] hover:text-[#0098d9]">
-              <Mail className="size-4 shrink-0 text-[#0098d9]" />
+            <a
+              href={`mailto:${member.email}`}
+              className="flex min-w-0 items-center gap-2.5 font-semibold text-[#1e3a5f] hover:text-[#0284c7]"
+            >
+              <Mail className="size-4 shrink-0 text-[#0284c7]" />
               <span className="break-all">{member.email}</span>
             </a>
           ) : isCoordinator ? (
-            <div className="flex items-center gap-2.5 text-[#7b8da2]">
-              <Mail className="size-4 shrink-0 text-[#9aabba]" />
-              <span>Email: Not yet provided</span>
+            <div className="flex items-center gap-2.5 text-xs text-slate-400">
+              <Mail className="size-4 shrink-0" />
+              <span>Email not yet listed</span>
             </div>
           ) : null}
           {member.phone && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <a href={`tel:${member.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-2.5 font-semibold text-[#264665] hover:text-[#0098d9]">
-                <Phone className="size-4 shrink-0 text-[#0098d9]" />
-                <span>{member.phone}</span>
+              <a
+                href={`tel:${member.phone.replace(/[^\d+]/g, "")}`}
+                className="inline-flex items-center gap-2.5 font-semibold text-[#1e3a5f] hover:text-[#0284c7]"
+              >
+                <Phone className="size-4 shrink-0 text-[#0284c7]" />
+                <span className="tabular-nums">{member.phone}</span>
               </a>
               {phoneDigits && (
                 <a
                   href={`https://wa.me/${phoneDigits}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs font-bold text-[#168d6d] hover:underline"
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
                   aria-label={`Message ${member.fullName} on WhatsApp`}
                 >
-                  WhatsApp
-                  <ArrowUpRight className="ml-1 inline size-3.5" />
+                  WhatsApp <ArrowUpRight className="size-3.5" />
                 </a>
               )}
             </div>

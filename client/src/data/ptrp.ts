@@ -22,7 +22,13 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/api";
 
-export type Language = "en";
+export type Language = "en" | "rw" | "fr";
+
+export const languageOptions: Array<{ code: Language; label: string; shortLabel: string }> = [
+  { code: "en", label: "English", shortLabel: "EN" },
+  { code: "rw", label: "Ikinyarwanda", shortLabel: "RW" },
+  { code: "fr", label: "Français", shortLabel: "FR" },
+];
 
 export const brand = {
   name: "PTR Alumni Network",
@@ -40,9 +46,11 @@ export const navItems = [
   { href: "/impact", label: "Impact" },
   { href: "/news", label: "News & Activities" },
   { href: "/gallery", label: "Gallery" },
+  { href: "/videos", label: "Videos" },
   { href: "/alumni", label: "Alumni" },
   { href: "/residents", label: "Resident Teachers" },
   { href: "/team", label: "Program Team" },
+  { href: "/practices", label: "Best Practices" },
   { href: "/resources", label: "Resources" },
   { href: "/partners", label: "Partners" },
   { href: "/contact", label: "Join & Contact" },
@@ -237,6 +245,10 @@ export const newsPosts = [
     category: "Success Stories",
     date: "5 August 2024",
     title: "Celebrating Excellence in Teacher Education: The Success of the Primary Teacher Residency Program (PTRP)",
+    imageUrl: "/gallery/gallery-01.jpg",
+    imageCredit: "Photo: MINEDUC / PTRP",
+    sourceName: "PTR Alumni Network & REB",
+    sourceUrl: "https://www.youtube.com/watch?v=lC02vVJrMiE",
     excerpt: "On 5 August 2024, a remarkable milestone was celebrated in Rwanda's education sector as 100 Primary Teacher Residents graduated from the one-year Primary Teacher Residency Program.",
     body: [
       "On 5 August 2024, a remarkable milestone was celebrated in Rwanda's education sector as 100 Primary Teacher Residents graduated from the one-year Primary Teacher Residency Program.",
@@ -252,6 +264,10 @@ export const newsPosts = [
     category: "Announcements",
     date: "27 June 2024",
     title: "LSI reports encouraging results from the Primary Teacher Residency Program",
+    imageUrl: "/gallery/gallery-04.jpg",
+    imageCredit: "Photo: PTRP Archive",
+    sourceName: "FSU Learning Systems Institute",
+    sourceUrl: "https://lsi.fsu.edu/article/lsi-reports-encouraging-results-primary-teaching-residency-program-rwanda",
     excerpt: "Florida State University's Learning Systems Institute reported positive outcomes from the PTRP pilot, including strong performance in observed lessons and growth in literacy, mathematics, and science.",
     body: [
       "Florida State University's Learning Systems Institute reported encouraging results from the Primary Teacher Residency Program in Rwanda.",
@@ -263,12 +279,16 @@ export const newsPosts = [
   {
     slug: "commissioning-ceremony-in-pictures",
     category: "Videos",
-    date: "5 August 2024",
+    date: "6 August 2024",
     title: "Commissioning ceremony in pictures and video",
-    excerpt: "Relive the celebration as 100 Teacher Residents mark the end of their residency year and the beginning of their journey as PTRP alumni.",
+    imageUrl: "/gallery/gallery-03.jpg",
+    imageCredit: "Official Video: REB Rwanda",
+    sourceName: "Rwanda Basic Education Board (REB)",
+    sourceUrl: "https://www.youtube.com/watch?v=lC02vVJrMiE",
+    excerpt: "Watch the official commissioning ceremony highlights as 100 Teacher Residents mark the end of their residency year and the beginning of their journey as PTRP alumni.",
     body: [
       "The commissioning ceremony brought together residents, tutors, mentors, partners, and education leaders to celebrate the first PTRP cohort.",
-      "Photos and video from the day are being prepared for the gallery. Alumni can contribute approved media through the network.",
+      "Official video coverage from Rwanda Basic Education Board and verified cohort photography are featured across the Videos and Gallery sections.",
     ],
     hashtags: ["#PTRP", "#Commissioning", "#Alumni", "#TeachersMatter"],
   },
@@ -287,13 +307,111 @@ export const newsIdeas = [
 ];
 
 export const galleryAlbums = [
-  { title: "Graduation and Commissioning", date: "5 August 2024", body: "The first PTRP cohort celebrates the end of the residency year.", image: "/storage/ptrp-pilot-launch.jpg", credit: "Photo: MINEDUC", gradient: "from-[#0d2b55] via-[#1e5aa3] to-[#7bc2a3]" },
-  { title: "Residency at TTC Save", date: "Gisagara District", body: "Classroom learning, mentorship, and guided practice at TTC Save.", image: "/storage/ptrp-residents-1.jpg", credit: "Photo: MINEDUC", gradient: "from-[#122b49] via-[#315f6a] to-[#e0a74e]" },
-  { title: "Residency at TTC de la Salle Byumba", date: "Gicumbi District", body: "Residents learn and teach alongside mentors in Gicumbi.", image: "/storage/ptrp-residents-2.jpg", credit: "Photo: MINEDUC", gradient: "from-[#0d2b55] via-[#5c3d75] to-[#e7834c]" },
-  { title: "Model School Practice", date: "17 model schools", body: "Real classroom experience in primary demonstration schools.", image: "/storage/ptrp-residents-3.jpg", credit: "Photo: MINEDUC", gradient: "from-[#183c55] via-[#1f7c70] to-[#8cc7a6]" },
-  { title: "Training and Workshops", date: "Residency year", body: "Professional learning in pedagogy, English, digital literacy, and CBC implementation.", gradient: "from-[#0d2b55] via-[#1e5aa3] to-[#7bc2a3]" },
-  { title: "Alumni Events", date: "Ongoing", body: "Meet-ups, peer learning, and network gatherings.", gradient: "from-[#122b49] via-[#315f6a] to-[#e0a74e]" },
-  { title: "Video Stories", date: "Ongoing", body: "Alumni voices and classroom stories in their own words.", videoUrl: "https://youtu.be/kDFHWe75e-I", gradient: "from-[#0d2b55] via-[#5c3d75] to-[#e7834c]" },
+  {
+    title: "Graduation and Commissioning",
+    category: "Events and Celebrations",
+    location: "Kigali",
+    date: "5 August 2024",
+    body: "The first PTRP cohort celebrates the completion of the 12-month residency year alongside MINEDUC, REB, and partners.",
+    image: "/gallery/gallery-01.jpg",
+    albumPhotos: [
+      { src: "/gallery/gallery-01.jpg", alt: "Commissioned cohort of 100 PTRP resident teachers in Kigali" },
+      { src: "/gallery/gallery-02.jpg", alt: "PTRP graduates in academic regalia on commissioning day" },
+      { src: "/gallery/gallery-03.jpg", alt: "Commissioning keynote address celebrating PTRP residents" },
+      { src: "/gallery/gallery-06.jpg", alt: "Resident teacher receiving PTRP completion certificate" },
+      { src: "/gallery/gallery-07.jpg", alt: "PTRP graduate displaying official completion certificate" },
+      { src: "/gallery/gallery-08.jpg", alt: "PTRP alumni smiling following the commissioning celebration" },
+    ],
+    videoUrl: "https://www.youtube.com/watch?v=lC02vVJrMiE",
+    credit: "Photo: MINEDUC / REB Video",
+    gradient: "from-[#0d2b55] via-[#1e5aa3] to-[#7bc2a3]",
+  },
+  {
+    title: "Official Pilot Launch",
+    category: "Program Announcements",
+    location: "Kigali · REB Headquarters",
+    date: "4 October 2023",
+    body: "Launch of the post-TTC residency program led by MINEDUC and REB with national and international partners.",
+    image: "/storage/ptrp-pilot-launch.jpg",
+    albumPhotos: [
+      { src: "/storage/ptrp-pilot-launch.jpg", alt: "Official PTRP pilot launch assembly in Kigali" },
+      { src: "/storage/ptrp-residents-1.jpg", alt: "MINEDUC, REB, and partner representatives at the launch panel" },
+    ],
+    videoUrl: "https://www.youtube.com/watch?v=NtoXkfmJCzo",
+    credit: "Photo: MINEDUC",
+    gradient: "from-[#122b49] via-[#315f6a] to-[#e0a74e]",
+  },
+  {
+    title: "Residency at TTC Save",
+    category: "Teacher Residency Experiences",
+    location: "TTC Save · Gisagara District",
+    date: "2023 – 2024",
+    body: "Classroom learning, English proficiency development, and guided practice hosted at TTC Save for 50 resident teachers.",
+    image: "/storage/ptrp-residents-1.jpg",
+    albumPhotos: [
+      { src: "/storage/ptrp-residents-1.jpg", alt: "PTRP cohort sessions and launch briefings" },
+      { src: "/gallery/gallery-05.jpg", alt: "Education leaders and TTC coordinators with residents" },
+    ],
+    credit: "Photo: MINEDUC",
+    gradient: "from-[#122b49] via-[#315f6a] to-[#e0a74e]",
+  },
+  {
+    title: "Residency at TTC de la Salle Byumba",
+    category: "Teacher Residency Experiences",
+    location: "TTC de la Salle Byumba · Gicumbi District",
+    date: "2023 – 2024",
+    body: "Residents learn and teach alongside TTC tutors and mentors in Gicumbi District.",
+    image: "/storage/ptrp-residents-2.jpg",
+    albumPhotos: [
+      { src: "/storage/ptrp-residents-2.jpg", alt: "Resident teacher addressing colleagues during a residency workshop" },
+      { src: "/gallery/gallery-04.jpg", alt: "PTRP resident teachers reviewing pedagogical guides" },
+    ],
+    credit: "Photo: MINEDUC",
+    gradient: "from-[#0d2b55] via-[#5c3d75] to-[#e7834c]",
+  },
+  {
+    title: "Model School Practice",
+    category: "Model Schools",
+    location: "17 Model Primary Schools",
+    date: "2023 – 2024",
+    body: "60% guided teaching practicum across primary demonstration classrooms with mentor coaching.",
+    image: "/storage/ptrp-residents-3.jpg",
+    albumPhotos: [
+      { src: "/storage/ptrp-residents-3.jpg", alt: "PTRP cohort collaborating on classroom instructional practice" },
+      { src: "/gallery/gallery-09.jpg", alt: "Primary Teacher Residency cohort group portrait" },
+    ],
+    videoUrl: "https://www.youtube.com/watch?v=EeTA_WE6Vvs",
+    credit: "Photo: MINEDUC / Isomo",
+    gradient: "from-[#183c55] via-[#1f7c70] to-[#8cc7a6]",
+  },
+  {
+    title: "Training and Workshops",
+    category: "Professional Development",
+    location: "TTC Save & TTC Byumba",
+    date: "Residency Year",
+    body: "Two-week tutor trainings and continuous workshops in pedagogy, English literacy, digital skills, and CBC delivery.",
+    image: "/gallery/gallery-10.jpg",
+    albumPhotos: [
+      { src: "/gallery/gallery-10.jpg", alt: "PTRP educators participating in interactive workshop sessions" },
+      { src: "/gallery/gallery-11.jpg", alt: "Educators engaged in peer learning briefings" },
+    ],
+    credit: "Photo: PTRP / IEE Archive",
+    gradient: "from-[#0d2b55] via-[#1e5aa3] to-[#7bc2a3]",
+  },
+  {
+    title: "Official Video Stories",
+    category: "Community Engagement",
+    location: "YouTube · @resident_teachers",
+    date: "2023 – 2026",
+    body: "Verified cohort celebrations, commissioning remarks, and partner documentaries hosted on official YouTube channels.",
+    image: "/gallery/gallery-11.jpg",
+    albumPhotos: [
+      { src: "/gallery/gallery-11.jpg", alt: "PTRP educators celebrating milestones together" },
+    ],
+    videoUrl: "https://youtu.be/kDFHWe75e-I",
+    credit: "Video: @resident_teachers · REB · Isomo · LSIFSU",
+    gradient: "from-[#0d2b55] via-[#5c3d75] to-[#e7834c]",
+  },
 ];
 
 export const galleryRules = [
@@ -358,7 +476,12 @@ export const joinContent = {
 
 export const copy = {
   en: {
-    nav: { login: "Portal login", menu: "Open navigation", close: "Close navigation" },
+    nav: {
+      login: "Portal Sign In",
+      menu: "Open navigation",
+      close: "Close navigation",
+      languageNote: "Navigation, home hero, and footer copy are available in English, Kinyarwanda, and French.",
+    },
     hero: {
       eyebrow: "PTR Alumni Network · Rwanda",
       title: "Celebrating Excellence in Teacher Education",
@@ -374,6 +497,50 @@ export const copy = {
       copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
     },
   },
+  rw: {
+    nav: {
+      login: "Injira muri Portal",
+      menu: "Fungura ibikubiyemo",
+      close: "Funga ibikubiyemo",
+      languageNote: "Ibice by'ibanze (ibikubiyemo, intangiriro n'impera y'urubuga) biri mu Kinyarwanda; ibindi bice biri mu Cyongereza.",
+    },
+    hero: {
+      eyebrow: "PTR Alumni Network · Rwanda",
+      title: "Kwizihiza Ubuhanga mu Burezi bw'Abarimu",
+      body: "Urusobe rw'abarangije Gahunda y'Abarezi bigisha mu mashuri (PTRP), bakorana mu guteza imbere ireme ry'uburezi bw'ibanze mu Rwanda.",
+      primary: "Injira mu Rusobe",
+      secondary: "Reba Inkuru Yacu",
+      note: "Inspire, Educate and Empower.",
+    },
+    footer: {
+      description: "Urusobe rw'abarangije Gahunda y'Abarezi bigisha mu mashuri (PTRP), buhuza abarezi n'amashuri y'intangarugero mu Rwanda.",
+      privacy: "Amabwiriza y'ibanga",
+      terms: "Amategeko yo gukoresha",
+      copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
+    },
+  },
+  fr: {
+    nav: {
+      login: "Connexion Portail",
+      menu: "Ouvrir la navigation",
+      close: "Fermer la navigation",
+      languageNote: "La navigation, l'accueil principal et le pied de page sont traduits ; le reste du contenu demeure en anglais.",
+    },
+    hero: {
+      eyebrow: "PTR Alumni Network · Rwanda",
+      title: "Célébrer l'excellence dans la formation des enseignants",
+      body: "Le réseau des anciens du Programme de résidence des enseignants du primaire (PTRP), uni pour une éducation primaire de qualité au Rwanda.",
+      primary: "Rejoindre le réseau",
+      secondary: "Voir notre histoire",
+      note: "Inspire, Educate and Empower.",
+    },
+    footer: {
+      description: "Le réseau des anciens du Programme de résidence des enseignants du primaire (PTRP), reliant les enseignants résidents et les écoles modèles au Rwanda.",
+      privacy: "Politique de confidentialité",
+      terms: "Conditions d'utilisation",
+      copyright: "© PTR Alumni Network · Inspire, Educate and Empower.",
+    },
+  },
 };
 
 export const sectionMeta: Record<string, { eyebrow: string; title: string; description: string; icon: LucideIcon; demo: string }> = {
@@ -382,6 +549,7 @@ export const sectionMeta: Record<string, { eyebrow: string; title: string; descr
   "/impact": { eyebrow: "Impact in Education Today", title: "From Residents to Education Leaders", description: "The PTRP pilot showed why investing in teachers matters. Meet the focus areas, results, and alumni stories shaping the next chapter.", icon: ChartNoAxesCombined, demo: "Impact data · Awaiting verified figures" },
   "/news": { eyebrow: "News & Activities", title: "What We Are Doing", description: "Events, training, success stories, announcements, and videos from the PTR Alumni Network.", icon: MessageCircle, demo: "News archive · Updated by administrators" },
   "/gallery": { eyebrow: "Gallery", title: "Our Journey in Pictures and Videos", description: "Albums from graduation, the residency at both host colleges, model school practice, training, and alumni events.", icon: Camera, demo: "Approved media · Consent required" },
+  "/videos": { eyebrow: "Official Videos", title: "PTRP Videos & Ceremonies Archive", description: "Watch verified videos from the PTRP Alumni Network YouTube channel, Rwanda Basic Education Board, Isomo Academy, and FSU Learning Systems Institute.", icon: Camera, demo: "Official YouTube embeds" },
   "/alumni": { eyebrow: "Alumni Directory", title: "Meet Our Alumni", description: "Find PTRP alumni by name, district, or model school. Members control what contact information is public.", icon: UsersRound, demo: "Directory preview · Profiles awaiting members" },
   "/resources": { eyebrow: "Resources", title: "Learn, Teach, Share", description: "Lesson plans, teaching materials, English and digital literacy guides, program documents, and alumni newsletters.", icon: BookOpen, demo: "Resource library · Demo files" },
   "/partners": { eyebrow: "Partners", title: "Together, We Make Teachers Matter", description: "PTRP was made possible by a strong partnership of government, universities, and education organizations that share one belief: investing in teachers improves learning for children.", icon: Handshake, demo: "Partner information · Official sources" },
@@ -536,17 +704,21 @@ export const practiceCards = [
 ];
 
 export const galleryPhotos = [
-  { src: "/gallery/gallery-01.jpg", alt: "PTRP community moment 1" },
-  { src: "/gallery/gallery-02.jpg", alt: "PTRP community moment 2" },
-  { src: "/gallery/gallery-03.jpg", alt: "PTRP community moment 3" },
-  { src: "/gallery/gallery-04.jpg", alt: "PTRP community moment 4" },
-  { src: "/gallery/gallery-05.jpg", alt: "PTRP community moment 5" },
-  { src: "/gallery/gallery-06.jpg", alt: "PTRP community moment 6" },
-  { src: "/gallery/gallery-07.jpg", alt: "PTRP community moment 7" },
-  { src: "/gallery/gallery-08.jpg", alt: "PTRP community moment 8" },
-  { src: "/gallery/gallery-09.jpg", alt: "PTRP community moment 9" },
-  { src: "/gallery/gallery-10.jpg", alt: "PTRP community moment 10" },
-  { src: "/gallery/gallery-11.jpg", alt: "PTRP community moment 11" },
+  { src: "/gallery/gallery-01.jpg", alt: "Commissioned cohort of 100 PTRP resident teachers with institutional partners in Kigali" },
+  { src: "/gallery/gallery-02.jpg", alt: "Graduates of the Primary Teacher Residency Program in academic regalia" },
+  { src: "/gallery/gallery-03.jpg", alt: "Education leader delivering remarks during the PTRP commissioning ceremony" },
+  { src: "/gallery/gallery-04.jpg", alt: "PTRP resident teachers collaborating over teaching and learning materials" },
+  { src: "/gallery/gallery-05.jpg", alt: "Programme coordinators, mentors, and PTRP educators gathered together" },
+  { src: "/gallery/gallery-06.jpg", alt: "Resident teacher receiving an official PTRP completion certificate" },
+  { src: "/gallery/gallery-07.jpg", alt: "PTRP graduate proudly displaying completion certification" },
+  { src: "/gallery/gallery-08.jpg", alt: "Graduates of the Primary Teacher Residency Program smiling after commissioning" },
+  { src: "/gallery/gallery-09.jpg", alt: "PTRP cohort educators collaborating across demonstration schools" },
+  { src: "/gallery/gallery-10.jpg", alt: "Resident educators engaged in collaborative workshop activities" },
+  { src: "/gallery/gallery-11.jpg", alt: "Educators participating in a PTRP network briefing and celebration" },
+  { src: "/storage/ptrp-pilot-launch.jpg", alt: "Official PTRP pilot launch assembly in Kigali (4 October 2023) · Photo: MINEDUC" },
+  { src: "/storage/ptrp-residents-1.jpg", alt: "Institutional partners from MINEDUC, REB, FSU, IEE, Bridge2Rwanda, and Rainwater at launch · Photo: MINEDUC" },
+  { src: "/storage/ptrp-residents-2.jpg", alt: "Resident teacher speaking during a PTRP workshop · Photo: MINEDUC" },
+  { src: "/storage/ptrp-residents-3.jpg", alt: "PTRP cohort collaborative learning workshop · Photo: MINEDUC" },
 ];
 
 export const galleryItems = galleryAlbums;
@@ -643,11 +815,11 @@ export const residentTeacherStatusLabels: Record<ResidentTeacherStatus, string> 
 };
 
 export const residentTeacherStatusColors: Record<ResidentTeacherStatus, string> = {
-  pending: "bg-[#fef3c7]/10 text-[#92400e]",
-  approved: "bg-[#dbeafe]/10 text-[#1d4ed8]",
-  published: "bg-[#d1fae5]/10 text-[#047857]",
-  rejected: "bg-[#fee2e2]/10 text-[#991b1b]",
-  unpublished: "bg-[#e2e8f0]/10 text-[#475569]",
+  pending: "bg-amber-50 text-amber-800 border border-amber-200/80",
+  approved: "bg-sky-50 text-sky-800 border border-sky-200/80",
+  published: "bg-emerald-50 text-emerald-800 border border-emerald-200/80",
+  rejected: "bg-rose-50 text-rose-800 border border-rose-200/80",
+  unpublished: "bg-slate-100 text-slate-700 border border-slate-200/80",
 };
 
 export const bestPracticeCategories = [

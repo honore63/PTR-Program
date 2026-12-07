@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { ArrowUpRight, FileText } from "lucide-react";
 import { PublicImage } from "./PublicImage";
 import { PageHero } from "./PageHero";
+import { GlassPanel } from "./DesignSystem";
 
 export type CmsPageSection = {
   type: "text" | "image" | "cards" | "callout";
@@ -109,38 +110,59 @@ export function CmsPageRenderer({ title, summary, layout }: { title: string; sum
         imageAlt={layout.heroImageAlt || ""}
       />
       {layout.sections.map((section, index) => (
-        <section key={`${section.type}-${index}`} className={`${index % 2 ? "bg-[#f6fafb]" : "bg-white"} py-12 md:py-16`}>
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            {section.title && <h2 className="text-2xl font-extrabold tracking-[-0.04em] text-[#0b2347] md:text-3xl">{section.title}</h2>}
+        <section key={`${section.type}-${index}`} className={`${index % 2 ? "bg-[#eef5fa]" : "bg-[#f7fafd]"} py-14 md:py-20`}>
+          <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
+            {section.title && (
+              <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-[#0b2347] md:text-3xl">
+                {section.title}
+              </h2>
+            )}
             {section.type === "text" && section.body && (
-              <div className="mt-4 max-w-4xl space-y-4 text-[0.98rem] leading-8 text-[#4b5563]">
-                {section.body.split(/\n{2,}/).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}
-              </div>
+              <GlassPanel tone="light" className="mt-5 max-w-4xl p-6 sm:p-8">
+                <div className="space-y-4 text-[0.98rem] leading-8 text-[#475b70]">
+                  {section.body.split(/\n{2,}/).map((paragraph, paragraphIndex) => (
+                    <p key={paragraphIndex}>{paragraph}</p>
+                  ))}
+                </div>
+              </GlassPanel>
             )}
             {section.type === "image" && section.imageUrl && (
-              <figure className="mt-5 max-w-4xl">
+              <figure className="mt-6 max-w-4xl overflow-hidden rounded-2xl border border-white/80 bg-white p-2 shadow-[0_20px_50px_-14px_rgba(7,25,53,0.12)]">
                 <PublicImage src={section.imageUrl} alt={section.imageAlt || section.title || ""} className="max-h-[560px] w-full rounded-xl object-cover" loading="lazy" />
-                {section.body && <figcaption className="mt-2 text-sm text-[#64748b]">{section.body}</figcaption>}
+                {section.body && <figcaption className="px-3 py-2.5 text-sm text-slate-600">{section.body}</figcaption>}
               </figure>
             )}
             {section.type === "cards" && section.items && (
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {section.items.map((item, itemIndex) => (
-                  <article key={`${item.title}-${itemIndex}`} className="overflow-hidden rounded-xl border border-[#e2eef0] bg-white">
-                    {item.imageUrl && <PublicImage src={item.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" loading="lazy" />}
-                    <div className="p-5">
-                      <h3 className="font-extrabold text-[#0b2347]">{item.title}</h3>
-                      {item.body && <p className="mt-2 text-sm leading-6 text-[#4b5563]">{item.body}</p>}
-                      {item.href && <CmsLink href={item.href} className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#0098d9]">Learn more <ArrowUpRight className="size-4" /></CmsLink>}
+                  <GlassPanel key={`${item.title}-${itemIndex}`} tone="light" hover className="overflow-hidden">
+                    {item.imageUrl && (
+                      <div className="overflow-hidden">
+                        <PublicImage src={item.imageUrl} alt="" className="aspect-[16/9] w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
+                      </div>
+                    )}
+                    <div className="p-6">
+                      <h3 className="font-display text-lg font-extrabold text-[#0b2347]">{item.title}</h3>
+                      {item.body && <p className="mt-2.5 text-sm leading-relaxed text-[#52677d]">{item.body}</p>}
+                      {item.href && (
+                        <CmsLink href={item.href} className="mt-5 inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0284c7] hover:text-[#0098d9]">
+                          Learn more <ArrowUpRight className="size-4" />
+                        </CmsLink>
+                      )}
                     </div>
-                  </article>
+                  </GlassPanel>
                 ))}
               </div>
             )}
             {section.type === "callout" && (
-              <div className="mt-5 rounded-xl border border-[#dce8ed] bg-[#0b2347] p-6 text-white md:p-8">
-                {section.body && <p className="max-w-3xl leading-7 text-white/75">{section.body}</p>}
-                {section.buttonLabel && section.buttonHref && <CmsLink href={section.buttonHref} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0098d9] px-4 py-2.5 text-sm font-bold text-white">{section.buttonLabel}<ArrowUpRight className="size-4" /></CmsLink>}
+              <div className="mt-6 rounded-2xl border border-white/15 bg-gradient-to-br from-[#06142e] via-[#0b2347] to-[#0e3963] p-7 text-white shadow-[0_24px_60px_-14px_rgba(7,25,53,0.3)] md:p-10">
+                {section.body && <p className="max-w-3xl text-base leading-relaxed text-slate-200/90">{section.body}</p>}
+                {section.buttonLabel && section.buttonHref && (
+                  <CmsLink href={section.buttonHref} className="button-primary mt-6">
+                    {section.buttonLabel}
+                    <ArrowUpRight className="size-4" />
+                  </CmsLink>
+                )}
               </div>
             )}
           </div>

@@ -1,0 +1,478 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  Ban,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  History,
+  Loader2,
+  MessageSquarePlus,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  X,
+  XCircle,
+} from "lucide-react";
+import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
+import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
+import { PublicImage } from "@/components/ptrp/PublicImage";
+
+type ResidentApp = {
+  id: number;
+  userId: number | null;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  gender: string | null;
+  dateOfBirth: string | null;
+  district: string | null;
+  sector: string | null;
+  modelSchool: string | null;
+  hostTtc: string | null;
+  cohort: string | null;
+  participationYear: string | null;
+  teachingExperience: string | null;
+  qualifications: string | null;
+  position: string | null;
+  bestPractice: string | null;
+  subjects: string | null;
+  skills: string | null;
+  bio: string | null;
+  photoUrl: string | null;
+  rejectionReason: string | null;
+  infoRequestNote: string | null;
+  pendingProfileChanges: { modelSchool?: string; cohort?: string } | null;
+  supportingDocs?: Array<{ title?: string; url: string; mimeType?: string }>;
+  status: string;
+  isFeatured: boolean | number;
+  isAlumni: boolean | number;
+  userAccountStatus?: string | null;
+  practiceCount?: number;
+  submittedAt: string;
+  reviewedAt: string | null;
+  reviewerName?: string | null;
+  history?: Array<{ id: number; action: string; fromStatus: string | null; toStatus: string | null; note: string | null; actorName: string | null; createdAt: string }>;
+  attachments?: Array<{ id: number; originalFilename: string; url: string; mimeType: string; fieldName: string }>;
+};
+
+const statusPill = (status: string) => {
+  const map: Record<string, string> = {
+    pending: "bg-amber-50 text-amber-800 border-amber-200",
+    under_review: "bg-sky-50 text-sky-800 border-sky-200",
+    approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    published: "bg-teal-50 text-teal-800 border-teal-200",
+    rejected: "bg-rose-50 text-rose-700 border-rose-200",
+    suspended: "bg-slate-200 text-slate-800 border-slate-300",
+    unpublished: "bg-slate-100 text-slate-600 border-slate-200",
+  };
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${map[status] ?? "bg-slate-100 text-slate-700 border-slate-200"}`}>
+      {status.replace("_", " ")}
+    </span>
+  );
+};
+
+export function AdminResidentApplicationsPanel() {
+  const qc = useQueryClient();
+  const { data: apps = [], isLoading } = useApiQuery<ResidentApp[]>(queryKeys.adminResidentApplications, "admin/resident-applications");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [schoolFilter, setSchoolFilter] = useState("all");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [promptModal, setPromptModal] = useState<{ id: number; name: string; action: "reject" | "request_info" | "suspend" } | null>(null);
+  const [promptNote, setPromptNote] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<ResidentApp | null>(null);
+
+  const detailQuery = useApiQuery<ResidentApp>(
+    queryKeys.adminResidentApplication(selectedId ?? 0),
+    `admin/resident-applications/${selectedId}`,
+    selectedId !== null,
+  );
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: queryKeys.adminResidentApplications });
+    qc.invalidateQueries({ queryKey: queryKeys.adminResidentTeachers });
+    qc.invalidateQueries({ queryKey: queryKeys.publicResidentTeachers });
+    qc.invalidateQueries({ queryKey: queryKeys.adminOverview });
+    if (selectedId) qc.invalidateQueries({ queryKey: queryKeys.adminResidentApplication(selectedId) });
+  };
+
+  const decisionMut = useMutation({
+    mutationFn: ({ id, action, note }: { id: number; action: string; note?: string }) =>
+      apiRequest(`admin/resident-applications/${id}/decision`, { method: "PATCH", body: { action, note } }),
+    onSuccess: (_, vars) => {
+      invalidate();
+      setPromptModal(null);
+      setPromptNote("");
+      toast.success(`Application updated (${vars.action.replace("_", " ")}).`);
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to update application."),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: number) => apiRequest(`admin/resident-teachers/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      invalidate();
+      setDeleteTarget(null);
+      setSelectedId(null);
+      toast.success("Resident record deleted.");
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to delete resident record."),
+  });
+
+  const schools = useMemo(
+    () => Array.from(new Set(apps.map((a) => a.modelSchool).filter(Boolean) as string[])).sort(),
+    [apps],
+  );
+
+  const stats = useMemo(() => ({
+    total: apps.length,
+    pending: apps.filter((a) => a.status === "pending").length,
+    underReview: apps.filter((a) => a.status === "under_review").length,
+    approved: apps.filter((a) => a.status === "approved" || a.status === "published").length,
+    rejected: apps.filter((a) => a.status === "rejected").length,
+    suspended: apps.filter((a) => a.status === "suspended").length,
+  }), [apps]);
+
+  const filtered = useMemo(() => {
+    return apps.filter((a) => {
+      if (statusFilter !== "all" && a.status !== statusFilter) return false;
+      if (schoolFilter !== "all" && a.modelSchool !== schoolFilter) return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return `${a.fullName} ${a.email} ${a.modelSchool || ""} ${a.district || ""} ${a.cohort || ""}`.toLowerCase().includes(q);
+    });
+  }, [apps, statusFilter, schoolFilter, search]);
+
+  const detail = detailQuery.data;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-extrabold text-[#0b2347]">
+            Resident Applications & Directory <span className="ml-2 rounded-full bg-[#0098d9]/12 px-3 py-0.5 text-xs font-bold text-[#0284c7]">{stats.total} total</span>
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Verify applicants before granting Residents Portal access, inspect uploaded documents, or manage active resident accounts.</p>
+        </div>
+        <a href={`${import.meta.env.BASE_URL}api/admin/resident-applications/export`} className="button-secondary text-xs">
+          <Download className="size-4" /> Export CSV
+        </a>
+      </div>
+
+      {/* KPI summary */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          { label: "Total", value: stats.total, tone: "text-[#0b2347]" },
+          { label: "Pending", value: stats.pending, tone: "text-amber-700" },
+          { label: "Under Review", value: stats.underReview, tone: "text-[#0284c7]" },
+          { label: "Approved", value: stats.approved, tone: "text-emerald-700" },
+          { label: "Rejected", value: stats.rejected, tone: "text-rose-700" },
+          { label: "Suspended", value: stats.suspended, tone: "text-slate-700" },
+        ].map((card) => (
+          <div key={card.label} className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
+            <p className={`font-display mt-1 text-2xl font-extrabold tabular-nums ${card.tone}`}>{card.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search applicant name, email, school, district..." className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-[#0098d9]" />
+        </div>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
+          <option value="all">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="under_review">Under Review</option>
+          <option value="approved">Approved</option>
+          <option value="published">Published</option>
+          <option value="rejected">Rejected</option>
+          <option value="suspended">Suspended</option>
+        </select>
+        <select value={schoolFilter} onChange={(e) => setSchoolFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
+          <option value="all">All Model Schools</option>
+          {schools.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading resident applications...</div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Resident</th>
+                <th className="px-4 py-3">School</th>
+                <th className="px-4 py-3">Cohort</th>
+                <th className="px-4 py-3">Submitted</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((app) => (
+                <tr key={app.id} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="size-10 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100">
+                        {app.photoUrl ? (
+                          <PublicImage src={app.photoUrl} alt={app.fullName} objectPosition="center 20%" className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-xs font-extrabold text-[#0284c7]">
+                            {app.fullName.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <p className="font-bold text-[#0b2347]">
+                          {app.fullName}
+                          {app.pendingProfileChanges && (
+                            <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">Change Req</span>
+                          )}
+                        </p>
+                        <p className="text-xs text-slate-500">{app.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-800">{app.modelSchool || "—"}</p>
+                    <p className="text-xs text-slate-500">{app.district || ""}</p>
+                  </td>
+                  <td className="px-4 py-3 text-slate-700">{app.cohort || app.participationYear || "—"}</td>
+                  <td className="px-4 py-3 text-xs text-slate-500">{app.submittedAt ? String(app.submittedAt).slice(0, 10) : "—"}</td>
+                  <td className="px-4 py-3">{statusPill(app.status)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button type="button" onClick={() => setSelectedId(app.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]">
+                        <Eye className="size-3.5" /> Inspect
+                      </button>
+                      {(app.status === "pending" || app.status === "under_review") && (
+                        <>
+                          <button type="button" onClick={() => decisionMut.mutate({ id: app.id, action: "approve" })} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
+                            Approve
+                          </button>
+                          <button type="button" onClick={() => { setPromptNote(""); setPromptModal({ id: app.id, name: app.fullName, action: "reject" }); }} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100">
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {app.status === "approved" && (
+                        <button type="button" onClick={() => decisionMut.mutate({ id: app.id, action: "publish" })} className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 hover:bg-teal-100">
+                          Publish
+                        </button>
+                      )}
+                      {(app.status === "approved" || app.status === "published") && (
+                        <button type="button" onClick={() => { setPromptNote(""); setPromptModal({ id: app.id, name: app.fullName, action: "suspend" }); }} title="Suspend Portal Access" className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100">
+                          <Ban className="size-3.5" />
+                        </button>
+                      )}
+                      {app.status === "suspended" && (
+                        <button type="button" onClick={() => decisionMut.mutate({ id: app.id, action: "reinstate" })} className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700">
+                          Reinstate
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setDeleteTarget(app)} title="Delete" className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50">
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No resident applications match the selected filters.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Detail Inspection Drawer */}
+      {selectedId !== null && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+          <div className="h-full w-full max-w-2xl overflow-y-auto bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0284c7]">Application Review</p>
+                <h3 className="font-display mt-1 text-xl font-extrabold text-[#0b2347]">{detail?.fullName || "Loading..."}</h3>
+              </div>
+              <button type="button" onClick={() => setSelectedId(null)} className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700"><X className="size-5" /></button>
+            </div>
+
+            {detailQuery.isLoading || !detail ? (
+              <div className="flex items-center justify-center py-16 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading details...</div>
+            ) : (
+              <div className="mt-5 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center gap-4">
+                    <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      {detail.photoUrl ? (
+                        <PublicImage src={detail.photoUrl} alt={detail.fullName} objectPosition="center 20%" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center font-bold text-[#0284c7]">{detail.fullName.slice(0, 2)}</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        {statusPill(detail.status)}
+                        <span className="text-xs text-slate-500">Portal user: <strong>{detail.userAccountStatus || "inactive"}</strong></span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">{detail.email} · {detail.phone || "No phone"}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {detail.pendingProfileChanges && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-bold">Pending School / Cohort Change Request</p>
+                    <p className="mt-1 text-xs">
+                      {detail.pendingProfileChanges.modelSchool && <>Requested School: <strong>{detail.pendingProfileChanges.modelSchool}</strong> · </>}
+                      {detail.pendingProfileChanges.cohort && <>Requested Cohort: <strong>{detail.pendingProfileChanges.cohort}</strong></>}
+                    </p>
+                    <button type="button" onClick={() => decisionMut.mutate({ id: detail.id, action: "approve_profile_changes" })} className="mt-2 rounded-lg bg-amber-700 px-3 py-1 text-xs font-bold text-white hover:bg-amber-800">
+                      Approve Requested Changes
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid gap-3 rounded-2xl border border-slate-200 p-4 text-sm sm:grid-cols-2">
+                  <div><span className="text-xs font-bold text-slate-400">Model School</span><p className="font-semibold text-[#0b2347]">{detail.modelSchool || "—"}</p></div>
+                  <div><span className="text-xs font-bold text-slate-400">Host TTC</span><p className="font-semibold text-[#0b2347]">{detail.hostTtc || "—"}</p></div>
+                  <div><span className="text-xs font-bold text-slate-400">District / Sector</span><p className="font-semibold text-[#0b2347]">{[detail.district, detail.sector].filter(Boolean).join(" · ") || "—"}</p></div>
+                  <div><span className="text-xs font-bold text-slate-400">Cohort / Year</span><p className="font-semibold text-[#0b2347]">{detail.cohort || detail.participationYear || "—"}</p></div>
+                  <div><span className="text-xs font-bold text-slate-400">Role / Position</span><p className="font-semibold text-[#0b2347]">{detail.position || "—"}</p></div>
+                  <div><span className="text-xs font-bold text-slate-400">Teaching Experience</span><p className="font-semibold text-[#0b2347]">{detail.teachingExperience || "—"}</p></div>
+                  <div className="sm:col-span-2"><span className="text-xs font-bold text-slate-400">Qualifications</span><p className="text-slate-700">{detail.qualifications || "—"}</p></div>
+                  <div className="sm:col-span-2"><span className="text-xs font-bold text-slate-400">Subjects & Skills</span><p className="text-slate-700">{[detail.subjects, detail.skills].filter(Boolean).join(" · ") || "—"}</p></div>
+                  <div className="sm:col-span-2"><span className="text-xs font-bold text-slate-400">Biography</span><p className="text-slate-700 whitespace-pre-line">{detail.bio || "—"}</p></div>
+                </div>
+
+                {/* Attachments / Supporting Docs */}
+                {((detail.attachments?.length ?? 0) > 0 || (detail.supportingDocs?.length ?? 0) > 0) && (
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <FileText className="size-4 text-[#0284c7]" /> Supporting Documents
+                    </h4>
+                    <div className="mt-3 space-y-2">
+                      {detail.attachments?.map((att) => (
+                        <a key={att.id} href={resolveMediaUrl(att.url) ?? att.url} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0284c7] hover:bg-slate-50">
+                          <span>{att.originalFilename} ({att.fieldName})</span>
+                          <span>Open</span>
+                        </a>
+                      ))}
+                      {detail.supportingDocs?.map((doc, idx) => (
+                        <a key={idx} href={resolveMediaUrl(doc.url) ?? doc.url} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0284c7] hover:bg-slate-50">
+                          <span>{doc.title || "Supporting document"}</span>
+                          <span>Open</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Decision Bar */}
+                <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <button type="button" onClick={() => decisionMut.mutate({ id: detail.id, action: "under_review" })} className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-bold text-sky-700 hover:bg-sky-50">
+                    <Clock className="size-3.5" /> Under Review
+                  </button>
+                  <button type="button" onClick={() => decisionMut.mutate({ id: detail.id, action: "approve" })} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">
+                    <UserCheck className="size-3.5" /> Approve Portal Access
+                  </button>
+                  <button type="button" onClick={() => decisionMut.mutate({ id: detail.id, action: "publish" })} className="inline-flex items-center gap-1.5 rounded-xl bg-[#0098d9] px-3 py-2 text-xs font-bold text-white hover:bg-[#0284c7]">
+                    <Sparkles className="size-3.5" /> Approve & Publish Profile
+                  </button>
+                  <button type="button" onClick={() => { setPromptNote(""); setPromptModal({ id: detail.id, name: detail.fullName, action: "request_info" }); }} className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50">
+                    <MessageSquarePlus className="size-3.5" /> Request Info
+                  </button>
+                  <button type="button" onClick={() => { setPromptNote(""); setPromptModal({ id: detail.id, name: detail.fullName, action: "reject" }); }} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                    <XCircle className="size-3.5" /> Reject
+                  </button>
+                  {detail.status === "suspended" ? (
+                    <button type="button" onClick={() => decisionMut.mutate({ id: detail.id, action: "reinstate" })} className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-bold text-sky-700">
+                      <RotateCcw className="size-3.5" /> Reinstate
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => { setPromptNote(""); setPromptModal({ id: detail.id, name: detail.fullName, action: "suspend" }); }} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+                      <Ban className="size-3.5" /> Suspend
+                    </button>
+                  )}
+                </div>
+
+                {/* History Timeline */}
+                {detail.history && detail.history.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <History className="size-4 text-[#0284c7]" /> Application Audit History
+                    </h4>
+                    <div className="mt-3 space-y-2.5">
+                      {detail.history.map((h) => (
+                        <div key={h.id} className="rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                          <div className="flex items-center justify-between font-bold text-[#0b2347]">
+                            <span>{h.action.replace(/_/g, " ")} ({h.fromStatus || "new"} → {h.toStatus})</span>
+                            <span className="font-normal text-slate-400">{String(h.createdAt).slice(0, 16)}</span>
+                          </div>
+                          {h.note && <p className="mt-1 text-slate-600">{h.note}</p>}
+                          {h.actorName && <p className="mt-0.5 text-[11px] text-slate-400">By {h.actorName}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Reason / Feedback Modal */}
+      {promptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-extrabold text-[#0b2347]">
+              {promptModal.action === "reject" ? "Reject Application" : promptModal.action === "request_info" ? "Request Additional Info" : "Suspend Resident Account"}
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">Applicant: <strong>{promptModal.name}</strong></p>
+            <textarea
+              rows={4}
+              value={promptNote}
+              onChange={(e) => setPromptNote(e.target.value)}
+              placeholder={promptModal.action === "suspend" ? "Optional reason for suspension..." : "Enter clear feedback or reason (required)..."}
+              className="mt-4 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-[#0098d9]"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setPromptModal(null)} className="button-secondary text-xs">Cancel</button>
+              <button
+                type="button"
+                disabled={decisionMut.isPending || (promptModal.action !== "suspend" && !promptNote.trim())}
+                onClick={() => decisionMut.mutate({ id: promptModal.id, action: promptModal.action, note: promptNote.trim() })}
+                className="button-primary text-xs"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Resident Record"
+        description={`Permanently delete "${deleteTarget?.fullName}" and their submitted best practices?`}
+        confirmLabel="Delete"
+        tone="danger"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate(deleteTarget.id)}
+      />
+    </div>
+  );
+}

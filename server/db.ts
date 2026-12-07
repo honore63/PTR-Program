@@ -2,14 +2,16 @@ import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertMediaAsset, InsertSiteContent, InsertUser, mediaAssets, siteContent, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
+import { databaseUrlFromEnv } from "../shared/database";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
+  const databaseUrl = databaseUrlFromEnv();
+  if (!_db && databaseUrl) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _db = drizzle(databaseUrl);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -149,7 +151,14 @@ export async function listUsers() {
   return db.select({ id: users.id, name: users.name, email: users.email, role: users.role, lastSignedIn: users.lastSignedIn }).from(users).orderBy(desc(users.lastSignedIn));
 }
 
-export async function updateUserRole(id: number, role: "user" | "admin") {
+export async function getUserRole(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1);
+  return rows[0]?.role ?? null;
+}
+
+export async function updateUserRole(id: number, role: "user" | "editor" | "admin" | "super_admin") {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.update(users).set({ role }).where(eq(users.id, id));

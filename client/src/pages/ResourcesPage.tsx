@@ -1,110 +1,286 @@
-import { useMemo, useState } from "react";
-import { ArrowUpRight, BookOpen, Download, FileText, FolderOpen, Search, UploadCloud } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, BookOpen, Download, FileText, FolderOpen, Search, Sparkles, UploadCloud } from "lucide-react";
 import { Link } from "wouter";
+import { GlassPanel, PhotoBand } from "@/components/ptrp/DesignSystem";
 import { PageHero } from "@/components/ptrp/PageHero";
 import { SectionHeading } from "@/components/ptrp/SectionHeading";
-import { resourceCategories, resources } from "@/data/ptrp";
+import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
+import { resourceCategories, resources as staticResources } from "@/data/ptrp";
 
-const resourceHref = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+const resourceHref = (path: string) => {
+  const resolved = resolveMediaUrl(path) ?? path;
+  if (/^https?:\/\//i.test(resolved) || resolved.startsWith(import.meta.env.BASE_URL)) return resolved;
+  return `${import.meta.env.BASE_URL}${resolved.replace(/^\//, "")}`;
+};
+
+type ApiResource = {
+  id: number;
+  title: string;
+  category: string;
+  fileType: string;
+  description: string | null;
+  fileLabel: string | null;
+  fileUrl: string;
+  accessLevel: "public" | "residents_only";
+};
+
+type PublishedPractice = {
+  id: number;
+  title: string;
+  category: string;
+  description?: string;
+  summary?: string | null;
+  body?: string;
+  resolvedSchool?: string | null;
+  teacherName?: string | null;
+  documentUrl?: string | null;
+};
 
 export default function ResourcesPage() {
   const [category, setCategory] = useState("All resources");
   const [query, setQuery] = useState("");
+  const { data: apiResources } = useApiQuery<ApiResource[]>(queryKeys.publicResources, "resources");
+  const { data: publicBestPractices = [] } = useApiQuery<PublishedPractice[]>(
+    queryKeys.publicBestPractices,
+    "public/best-practices?limit=6",
+  );
 
-  const filtered = useMemo(() => resources.filter((resource) => {
-    const matchesCategory = category === "All resources" || resource.category === category;
-    const matchesQuery = `${resource.title} ${resource.type} ${resource.category}`.toLowerCase().includes(query.trim().toLowerCase());
-    return matchesCategory && matchesQuery;
-  }), [category, query]);
+  const resources = useMemo(() => {
+    if (Array.isArray(apiResources) && apiResources.length > 0) {
+      return apiResources.map((r) => ({
+        id: r.id,
+        title: r.title,
+        type: r.fileType,
+        category: r.category,
+        file: r.fileLabel || r.fileType,
+        href: r.fileUrl,
+        description: r.description,
+      }));
+    }
+    return staticResources.map((r, idx) => ({ ...r, id: idx + 1, description: null }));
+  }, [apiResources]);
 
-  return <main>
-    <PageHero
-      eyebrow="Resources"
-      title="Learn, teach, share."
-      description="Practical guides, lesson planning tools, and network newsletters for PTRP alumni, mentors, and teachers. Every resource here is free to download and use in your classroom."
-      image="/storage/ptrp-pilot-launch.jpg"
-      imageAlt="PTRP resources - teaching materials and guides"
-      imageCredit="Photo: MINEDUC · PTR Alumni Network"
-    >
-      <Link href="#library" className="button-primary">Browse the library <ArrowUpRight className="size-4" /></Link>
-      <Link href="/contact" className="button-ghost-light">Share a resource</Link>
-    </PageHero>
+  const dynamicCategories = useMemo(
+    () => Array.from(new Set([...resourceCategories, ...resources.map((r) => r.category)])),
+    [resources],
+  );
 
-    <section id="library" className="scroll-mt-24 bg-white py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Resource library" title="Tools you can use tomorrow." body="Filter by theme or search the library. Files open in your browser and can be saved for offline use." />
+  const filtered = useMemo(
+    () =>
+      resources.filter((resource) => {
+        const matchesCategory = category === "All resources" || resource.category === category;
+        const matchesQuery = `${resource.title} ${resource.type} ${resource.category}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase());
+        return matchesCategory && matchesQuery;
+      }),
+    [category, query],
+  );
 
-        <div className="mt-8 flex flex-col gap-3 border border-[#e2eef0] bg-[#f8fbfc] p-4">
-          <div className="flex flex-wrap gap-2">
-            {["All resources", ...resourceCategories].map((item) => <button key={item} type="button" onClick={() => setCategory(item)} className={`border px-3 py-2 text-[0.64rem] font-extrabold uppercase tracking-[0.06em] transition-colors ${category === item ? "border-[#0098d9] bg-[#0098d9] text-white" : "border-[#d1d5db] bg-white text-[#4b5563] hover:border-[#0098d9] hover:text-[#0098d9]"}`}>{item}</button>)}
-          </div>
-          <label className="flex items-center gap-3 border border-[#d1d5db] bg-white px-3 py-2.5">
-            <Search className="size-4 shrink-0 text-[#0098d9]" />
-            <span className="sr-only">Search resources</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search resources..." className="w-full bg-transparent text-sm text-[#0b2347] outline-none placeholder:text-[#9aabba]" />
-          </label>
-        </div>
+  return (
+    <main>
+      <PageHero
+        eyebrow="Teaching & Mentoring Resources"
+        title="Learn, Teach, Share."
+        description="Practical classroom guides, lesson planning templates, CBC quick references, and network newsletters for PTRP alumni, mentors, and primary school educators. Free to download and built for low-bandwidth access."
+        meta="8 Downloadable Classroom Guides"
+        icon={BookOpen}
+      >
+        <a href="#library" className="button-primary">
+          Browse Resource Library <ArrowUpRight className="size-4" />
+        </a>
+        <Link href="/practices" className="button-ghost-light">
+          Best Practices Library
+        </Link>
+      </PageHero>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[0.66rem] font-extrabold uppercase tracking-[0.1em] text-[#7b8da2]">{filtered.length} of {resources.length} resources</p>
-          <p className="text-[0.66rem] font-bold uppercase tracking-[0.08em] text-[#a3b2bf]">Text guides · No account required</p>
-        </div>
+      <section id="library" className="scroll-mt-24 bg-[#f5f9fc] py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            eyebrow="Resource Library"
+            title="Tools you can apply in tomorrow's lesson."
+            body="Filter by pedagogical theme or search by keyword. Lightweight plain-text guides open instantly and save easily for offline classroom planning."
+          />
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          {filtered.map((resource) => <article key={resource.title} className="group flex h-full flex-col border border-[#e2eef0] bg-white p-6 transition-all hover:border-[#0098d9] hover:shadow-lg">
-            <div className="flex items-start justify-between gap-4">
-              <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><FileText className="size-5" /></span>
-              <span className="border border-[#e2eef0] bg-[#f8fbfc] px-2.5 py-1 text-[0.58rem] font-extrabold uppercase tracking-[0.08em] text-[#60758c]">{resource.type}</span>
+          <GlassPanel tone="light" className="mt-8 flex flex-col gap-3.5 p-4 sm:p-5">
+            <div className="flex flex-wrap gap-2">
+              {["All resources", ...dynamicCategories].map((item) => {
+                const active = category === item;
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setCategory(item)}
+                    className={`rounded-xl border px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                      active
+                        ? "border-[#0098d9] bg-gradient-to-r from-[#0098d9] to-[#0284c7] text-white shadow-sm"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-[#0098d9]/50 hover:text-[#0284c7]"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                );
+              })}
             </div>
-            <p className="mt-5 text-[0.6rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]">{resource.category}</p>
-            <h3 className="mt-2 text-xl font-extrabold leading-tight tracking-[-0.03em] text-[#0b2347] group-hover:text-[#0098d9]">{resource.title}</h3>
-            <p className="mt-3 flex-1 text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-[#9aabba]">{resource.file}</p>
-            <a href={resourceHref(resource.href)} download className="mt-5 inline-flex w-fit items-center gap-2 bg-[#0098d9] px-4 py-2.5 text-[0.66rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-[#0086c0]">
-              Download <Download className="size-4" />
-            </a>
-          </article>)}
+            <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 focus-within:border-[#0098d9]">
+              <Search className="size-4 shrink-0 text-[#0284c7]" />
+              <span className="sr-only">Search resources</span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search lesson templates, CBC guides, ICT toolkits…"
+                className="w-full bg-transparent text-sm text-[#0b2347] outline-none placeholder:text-slate-400"
+              />
+            </label>
+          </GlassPanel>
 
-          {filtered.length === 0 && <div className="md:col-span-2 border border-dashed border-[#d1d5db] bg-[#f8fbfc] p-10 text-center">
-            <FolderOpen className="mx-auto size-8 text-[#0098d9]" />
-            <p className="mt-4 text-sm font-bold text-[#0b2347]">No resources match that search.</p>
-            <button type="button" onClick={() => { setCategory("All resources"); setQuery(""); }} className="mt-3 text-[0.7rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]">Clear filters</button>
-          </div>}
-        </div>
-
-        <div className="mt-8 flex items-start gap-3 border border-[#dce8ed] bg-[#f8fbfc] p-5 text-sm leading-7 text-[#4b5563]">
-          <FileText className="mt-0.5 size-5 shrink-0 text-[#0098d9]" />
-          <p>These resources are provided as plain-text guides so they open quickly and work on slow connections. Printable versions and official program documents will be added as they are approved for release.</p>
-        </div>
-      </div>
-    </section>
-
-    <section className="bg-[#f6fafb] py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-6 lg:grid-cols-3">
-          {[
-            { icon: BookOpen, title: "Made for the classroom", body: "Each guide focuses on a practice you can apply in a primary classroom with the materials you already have." },
-            { icon: Download, title: "Lightweight by design", body: "Files are small text documents, chosen so teachers on slow or limited connections can still access them." },
-            { icon: UploadCloud, title: "Built by the network", body: "Alumni can submit lesson ideas and materials for review. Approved resources are shared with everyone." },
-          ].map((item) => <div key={item.title} className="border border-[#e2eef0] bg-white p-6">
-            <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><item.icon className="size-5" /></span>
-            <h3 className="mt-6 text-lg font-extrabold tracking-[-0.03em] text-[#0b2347]">{item.title}</h3>
-            <p className="mt-3 text-sm leading-6 text-[#4b5563]">{item.body}</p>
-          </div>)}
-        </div>
-      </div>
-    </section>
-
-    <section className="bg-white py-20 md:py-24">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-8 border border-[#dce8ed] bg-[#0b2347] p-7 text-white lg:grid-cols-[1fr_auto] lg:items-center lg:p-10">
-          <div>
-            <p className="eyebrow text-[#38bdf8]">Contribute</p>
-            <h2 className="mt-4 max-w-2xl text-2xl font-extrabold leading-tight tracking-[-0.04em] sm:text-3xl">Have a lesson plan or guide worth sharing?</h2>
-            <p className="mt-4 max-w-xl text-sm leading-7 text-white/60">Send it to the network with a short description. An administrator reviews every submission before it is published in the library.</p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+            <p className="tabular-nums">
+              {filtered.length} of {resources.length} guides shown
+            </p>
+            <p>Lightweight TXT · No sign-in required</p>
           </div>
-          <Link href="/contact" className="button-ghost-light w-fit">Submit a resource <ArrowUpRight className="size-4" /></Link>
+
+          <div className="mt-6 grid gap-5 md:grid-cols-2">
+            {filtered.map((resource) => (
+              <article key={resource.title} className="surface-card glass-card-hover group flex h-full flex-col p-6 sm:p-7">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="flex size-12 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                    <FileText className="size-5" />
+                  </span>
+                  <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[0.62rem] font-extrabold uppercase tracking-wider text-slate-600">
+                    {resource.type}
+                  </span>
+                </div>
+                <p className="mt-5 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">{resource.category}</p>
+                <h3 className="font-display mt-2 text-xl font-extrabold leading-snug text-[#0b2347] group-hover:text-[#0284c7]">
+                  {resource.title}
+                </h3>
+                <p className="mt-2.5 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{resource.file}</p>
+                <div className="mt-6 border-t border-slate-100 pt-4">
+                  <a href={resourceHref(resource.href)} download className="button-primary px-4 py-2.5 text-xs">
+                    Download Guide <Download className="size-4" />
+                  </a>
+                </div>
+              </article>
+            ))}
+
+            {filtered.length === 0 && (
+              <div className="md:col-span-2 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+                <FolderOpen className="mx-auto size-9 text-[#0284c7]" />
+                <p className="font-display mt-4 text-base font-bold text-[#0b2347]">No resources match that search.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory("All resources");
+                    setQuery("");
+                  }}
+                  className="button-secondary mt-4 text-xs"
+                >
+                  Clear Filters
+                </button>
+              </div>
+            )}
+          </div>
+
+          {publicBestPractices.length > 0 && (
+            <div className="mt-14">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <SectionHeading
+                  eyebrow="Community Best Practices"
+                  title="Published classroom practices from resident teachers."
+                  body="Explore peer-reviewed teaching innovations shared by approved PTRP educators across model schools."
+                />
+                <Link href="/practices" className="button-primary text-xs">
+                  Open Full Best Practices Library <ArrowUpRight className="size-4" />
+                </Link>
+              </div>
+              <div className="mt-8 grid gap-5 md:grid-cols-2">
+                {publicBestPractices.map((practice) => (
+                  <GlassPanel key={practice.id} tone="light" hover className="flex flex-col p-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[0.62rem] font-extrabold uppercase tracking-wider text-emerald-700">
+                        <Sparkles className="size-3.5" /> {practice.category}
+                      </span>
+                      {practice.resolvedSchool && (
+                        <span className="text-xs font-semibold text-slate-500">{practice.resolvedSchool}</span>
+                      )}
+                    </div>
+                    <h3 className="font-display mt-4 text-lg font-extrabold text-[#0b2347]">{practice.title}</h3>
+                    <p className="mt-2.5 flex-1 text-sm leading-relaxed text-[#52677d] line-clamp-3">
+                      {practice.description || practice.summary || practice.body}
+                    </p>
+                    <Link
+                      href={`/practices/${practice.id}`}
+                      className="mt-5 inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0284c7] hover:underline"
+                    >
+                      Read Full Practice <ArrowUpRight className="size-4" />
+                    </Link>
+                  </GlassPanel>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <GlassPanel tone="light" className="mt-10 flex items-start gap-3.5 p-5 text-sm leading-7 text-[#475b70]">
+            <FileText className="mt-0.5 size-5 shrink-0 text-[#0284c7]" />
+            <p>
+              Core guides are formatted as plain-text files so educators on mobile or constrained school connections can download them quickly. Printable editions and official programme documents are added as approved for release.
+            </p>
+          </GlassPanel>
         </div>
-      </div>
-    </section>
-  </main>;
+      </section>
+
+      <section className="bg-white py-20 md:py-24">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <div className="grid gap-6 lg:grid-cols-3">
+            {[
+              {
+                icon: BookOpen,
+                title: "Made for Real Classrooms",
+                body: "Every guide focuses on actionable routines primary teachers can apply using everyday classroom materials.",
+              },
+              {
+                icon: Download,
+                title: "Low-Bandwidth Ready",
+                body: "Compact plain-text downloads ensure fast access on smartphones and rural school connections.",
+              },
+              {
+                icon: UploadCloud,
+                title: "Shared by Educators",
+                body: "Alumni and mentors contribute lesson ideas for administrator review and open publication.",
+              },
+            ].map((item) => (
+              <GlassPanel key={item.title} tone="frost" hover className="p-6 sm:p-7">
+                <span className="flex size-11 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                  <item.icon className="size-5" />
+                </span>
+                <h3 className="font-display mt-6 text-lg font-extrabold text-[#0b2347]">{item.title}</h3>
+                <p className="mt-2.5 text-sm leading-6 text-[#52677d]">{item.body}</p>
+              </GlassPanel>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <PhotoBand image="storage/ptrp-residents-3.jpg" objectPosition="center 35%" overlay="navy" className="py-16 md:py-24">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <div className="glass-panel-dark grid gap-8 p-7 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div>
+              <span className="glass-pill">Contribute a Resource</span>
+              <h2 className="font-display mt-4 max-w-2xl text-2xl font-extrabold text-white sm:text-3xl">
+                Have a lesson plan or teaching toolkit worth sharing?
+              </h2>
+              <p className="mt-3 max-w-xl text-sm leading-7 text-slate-200/85">
+                Send your material to the PTR Alumni Network with a brief classroom summary. Administrators review every submission before publishing to the library.
+              </p>
+            </div>
+            <Link href="/contact" className="button-primary w-fit">
+              Submit a Resource <ArrowUpRight className="size-4" />
+            </Link>
+          </div>
+        </div>
+      </PhotoBand>
+    </main>
+  );
 }

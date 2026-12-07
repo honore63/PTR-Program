@@ -29,7 +29,7 @@ export const appRouter = router({
   admin: router({
     overview: adminProcedure.query(async () => {
       const [content, media, users] = await Promise.all([db.listSiteContent(), db.listMediaAssets(), db.listUsers()]);
-      return { contentCount: content.length, publishedCount: content.filter((item) => item.status === "published").length, mediaCount: media.length, userCount: users.length, adminCount: users.filter((item) => item.role === "admin").length };
+      return { contentCount: content.length, publishedCount: content.filter((item) => item.status === "published").length, mediaCount: media.length, userCount: users.length, adminCount: users.filter((item) => item.role === "admin" || item.role === "super_admin").length };
     }),
     content: router({
       list: adminProcedure.query(() => db.listSiteContent()),
@@ -50,9 +50,14 @@ export const appRouter = router({
     }),
     users: router({
       list: adminProcedure.query(() => db.listUsers()),
-      setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "admin"]) })).mutation(({ ctx, input }) => {
-        if (!ENV.ownerOpenId || ctx.user.openId !== ENV.ownerOpenId) throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner can change administrator access." });
-        if (input.id === ctx.user.id && input.role === "user") throw new TRPCError({ code: "BAD_REQUEST", message: "The project owner must retain administrator access." });
+      setRole: adminProcedure.input(z.object({ id: z.number().int().positive(), role: z.enum(["user", "editor", "admin", "super_admin"]) })).mutation(async ({ ctx, input }) => {
+        const isProjectOwner = Boolean(ENV.ownerOpenId && ctx.user.openId === ENV.ownerOpenId);
+        if (input.role === "super_admin" && ctx.user.role !== "super_admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only a super administrator can assign the super-administrator role." });
+        if (!isProjectOwner && ctx.user.role !== "super_admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only the project owner or a super administrator can change administrator access." });
+        if (input.id === ctx.user.id && input.role !== "admin" && input.role !== "super_admin") throw new TRPCError({ code: "BAD_REQUEST", message: "The signed-in administrator must retain administrator access." });
+        const targetRole = await db.getUserRole(input.id);
+        if (!targetRole) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
+        if (targetRole === "super_admin" && ctx.user.role !== "super_admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only a super administrator can modify a super-administrator account." });
         return db.updateUserRole(input.id, input.role);
       }),
     }),

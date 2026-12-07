@@ -1,123 +1,243 @@
-import { ArrowUpRight, Globe2, Handshake, HeartHandshake, Landmark, School, Sparkles, UsersRound } from "lucide-react";
+import { ArrowUpRight, Globe2, Handshake, HeartHandshake, Landmark, Mail, School, Sparkles, UsersRound } from "lucide-react";
 import { Link } from "wouter";
+import { GlassPanel, PhotoBand } from "@/components/ptrp/DesignSystem";
 import { PageHero } from "@/components/ptrp/PageHero";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 import { SectionHeading } from "@/components/ptrp/SectionHeading";
-import { brand, partners } from "@/data/ptrp";
+import { queryKeys, useApiQuery } from "@/lib/api";
+import { brand, partners as staticPartners } from "@/data/ptrp";
 
 const initials = (shortName: string) => shortName.replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase();
 
+type ApiPartner = {
+  id: number;
+  name: string;
+  shortName: string;
+  role: string;
+  description: string | null;
+  logoUrl: string | null;
+  websiteUrl: string | null;
+};
+
 export default function PartnersPage() {
-  return <main>
-    <PageHero
-      eyebrow="Partners"
-      title="Together, we make teachers matter."
-      description="PTRP was made possible by a partnership of government, universities, and education organizations that share one belief: investing in teachers improves learning for children."
-      image="/gallery/gallery-03.jpg"
-      imageAlt="PTRP partners - education organizations and government"
-      imageCredit="Photo: MINEDUC · PTR Alumni Network"
-    >
-      <Link href="#partners" className="button-primary">Meet our partners <ArrowUpRight className="size-4" /></Link>
-      <Link href="#partner-with-us" className="button-ghost-light">Partner with us</Link>
-    </PageHero>
+  const { data: apiPartners } = useApiQuery<ApiPartner[]>(queryKeys.publicPartners, "partners");
+  const partners = Array.isArray(apiPartners) && apiPartners.length > 0
+    ? apiPartners.map((p) => ({
+        name: p.name,
+        shortName: p.shortName,
+        role: p.role,
+        body: p.description || "",
+        url: p.websiteUrl || "#",
+        logo: p.logoUrl || "",
+      }))
+    : staticPartners;
 
-    <section id="partners" className="scroll-mt-24 bg-white py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Our partners" title="A shared commitment to teacher education." body="The pilot brought together national leadership, academic expertise, and implementation partners to prepare 100 resident teachers for Rwanda's primary schools." />
+  return (
+    <main>
+      <PageHero
+        eyebrow="Programme Partners"
+        title="Together, We Make Teachers Matter."
+        description="PTRP was made possible by a collaborative partnership of government ministries, national education boards, universities, and implementing organizations united around quality primary education in Rwanda."
+        meta={`${partners.length} Official Programme Partners`}
+        icon={Handshake}
+      >
+        <a href="#partners" className="button-primary">
+          Meet Our Partners <ArrowUpRight className="size-4" />
+        </a>
+        <a href="#partner-with-us" className="button-ghost-light">
+          Partner With Us
+        </a>
+      </PageHero>
 
-        <div className="mt-12 grid gap-5 md:grid-cols-2">
-          {partners.map((partner) => <article key={partner.shortName} className="group flex h-full flex-col border border-[#e2eef0] bg-white p-7 transition-all hover:border-[#0098d9] hover:shadow-lg sm:p-8">
-            <div className="flex items-start justify-between gap-5">
-              <span className="flex size-16 shrink-0 items-center justify-center border border-[#dce8ed] bg-white p-2">
-                {partner.logo ? (
-                  <PublicImage src={partner.logo} alt={`${partner.name} logo`} className="h-12 w-[52px] object-contain" loading="lazy" />
-                ) : (
-                  <span className="text-[0.78rem] font-extrabold tracking-[0.04em] text-[#0098d9]">{initials(partner.shortName)}</span>
-                )}
-              </span>
-              <span className="border border-[#e2eef0] bg-[#f8fbfc] px-2.5 py-1 text-[0.56rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Partner</span>
-            </div>
-            <p className="mt-6 text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#0098d9]">{partner.role}</p>
-            <h2 className="mt-2 text-xl font-extrabold leading-tight tracking-[-0.03em] text-[#0b2347] group-hover:text-[#0098d9]">{partner.name}</h2>
-            <p className="mt-3 flex-1 text-sm leading-7 text-[#4b5563]">{partner.body}</p>
-            <a href={partner.url} target="_blank" rel="noreferrer" className="mt-6 inline-flex w-fit items-center gap-2 text-[0.68rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9] hover:text-[#007ab0]">
-              Visit website <ArrowUpRight className="size-4" />
-              <span className="sr-only">(opens in a new tab)</span>
-            </a>
-          </article>)}
-        </div>
+      <section id="partners" className="scroll-mt-24 bg-[#f5f9fc] py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            eyebrow="Official Coalition"
+            title="A shared commitment to teacher education."
+            body="The pilot brought together national leadership, academic research, and implementation expertise to prepare 100 resident teachers for Rwanda's primary schools."
+          />
 
-        <p className="mt-6 text-[0.68rem] leading-6 text-[#7b8da2]">Partner names, links, and logos are published from official launch information. Full organizational descriptions and higher-resolution logos can be refreshed as partners approve them.</p>
-      </div>
-    </section>
-
-    <section className="bg-[#0b2347] py-20 text-white md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading light eyebrow="Why partnership matters" title="No single institution prepares a teacher alone." body="Teacher education works when government, colleges, schools, universities, and communities align around the same goal: better learning for every child." />
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { icon: Landmark, title: "National leadership", body: "MINEDUC and REB set direction, quality standards, and coordination across the system." },
-            { icon: School, title: "School practice", body: "Model schools open their classrooms so residents can learn by teaching with mentors." },
-            { icon: Globe2, title: "Academic expertise", body: "University partners contribute research, tools, and evidence about what works." },
-            { icon: UsersRound, title: "Community delivery", body: "Implementing partners turn the model into training and support on the ground." },
-          ].map((item) => <div key={item.title} className="border border-white/12 bg-white/[0.04] p-6">
-            <span className="flex size-11 items-center justify-center bg-white/10 text-[#38bdf8]"><item.icon className="size-5" /></span>
-            <h3 className="mt-6 text-lg font-extrabold tracking-[-0.03em]">{item.title}</h3>
-            <p className="mt-3 text-sm leading-6 text-white/60">{item.body}</p>
-          </div>)}
-        </div>
-      </div>
-    </section>
-
-    <section id="partner-with-us" className="scroll-mt-24 bg-white py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1fr] lg:items-start lg:gap-20">
-          <div>
-            <SectionHeading eyebrow="Partner with us" title="Help the network grow." />
-            <p className="mt-6 text-[1.02rem] leading-[1.9] text-[#4b5563]">The PTR Alumni Network is building the next chapter of PTRP. We welcome partnerships that strengthen teacher professional development, document classroom impact, and connect alumni across Rwanda.</p>
-            <div className="mt-8 space-y-4">
-              {[
-                { icon: HeartHandshake, title: "Programme support", body: "Fund alumni gatherings, professional learning, or classroom resources." },
-                { icon: School, title: "School partnerships", body: "Host resident teachers or open your school for peer learning visits." },
-                { icon: Sparkles, title: "Knowledge partnership", body: "Contribute research, training expertise, or evidence of impact." },
-              ].map((item) => <div key={item.title} className="flex items-start gap-4 border border-[#e2eef0] bg-[#f8fbfc] p-5">
-                <span className="flex size-10 shrink-0 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><item.icon className="size-5" /></span>
-                <div>
-                  <h3 className="text-sm font-extrabold text-[#0b2347]">{item.title}</h3>
-                  <p className="mt-1 text-sm leading-6 text-[#4b5563]">{item.body}</p>
+          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {partners.map((partner) => (
+              <article key={partner.shortName} className="surface-card glass-card-hover group flex h-full flex-col p-7">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-xs">
+                    {partner.logo ? (
+                      <PublicImage
+                        src={partner.logo}
+                        alt={`${partner.name} logo`}
+                        className="h-11 w-12 object-contain transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="text-xs font-extrabold tracking-wider text-[#0284c7]">
+                        {initials(partner.shortName)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[0.6rem] font-extrabold uppercase tracking-wider text-slate-600">
+                    {partner.shortName}
+                  </span>
                 </div>
-              </div>)}
-            </div>
+                <p className="mt-6 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">{partner.role}</p>
+                <h2 className="font-display mt-2 text-xl font-extrabold leading-snug text-[#0b2347] group-hover:text-[#0284c7]">
+                  {partner.name}
+                </h2>
+                <p className="mt-3 flex-1 text-sm leading-relaxed text-[#52677d]">{partner.body}</p>
+                <div className="mt-6 border-t border-slate-100 pt-4">
+                  <a
+                    href={partner.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0284c7] hover:text-[#0098d9]"
+                  >
+                    Visit Official Website <ArrowUpRight className="size-4" />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                </div>
+              </article>
+            ))}
           </div>
-          <div className="border border-[#dce8ed] bg-white p-7 shadow-[0_20px_60px_rgba(11,35,71,0.08)] sm:p-9">
-            <p className="eyebrow text-[#0098d9]">Start a conversation</p>
-            <h2 className="mt-4 text-2xl font-extrabold leading-tight tracking-[-0.04em] text-[#0b2347]">Tell us how you would like to work together.</h2>
-            <p className="mt-4 text-sm leading-7 text-[#4b5563]">Send a short note about your organization and the kind of partnership you have in mind. We will respond through the confirmed network email channel.</p>
-            <div className="mt-7 border-t border-[#e2eef0] pt-6">
-              <p className="text-[0.6rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">Email</p>
-              <a href="mailto:info@ptr.rw?subject=Partnership%20with%20PTR%20Alumni%20Network" className="mt-2 inline-block text-lg font-extrabold tracking-[-0.02em] text-[#0098d9] hover:underline">info@ptr.rw</a>
-            </div>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/contact" className="button-primary">Contact the network <ArrowUpRight className="size-4" /></Link>
-              <Link href="/about" className="button-secondary">About PTRP</Link>
-            </div>
-            <p className="mt-6 text-[0.68rem] leading-6 text-[#7b8da2]">{brand.name} · {brand.tagline}</p>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <section className="cta-band py-16 md:py-20">
-      <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 md:flex-row md:items-center md:justify-between md:px-8 lg:px-12">
-        <div className="flex items-center gap-4">
-          <Handshake className="size-8 text-[#38bdf8]" />
-          <div>
-            <p className="text-[0.64rem] font-extrabold uppercase tracking-[0.14em] text-[#38bdf8]">Invest in teachers</p>
-            <p className="mt-1 text-xl font-extrabold tracking-[-0.03em] text-white">Strong partnerships build strong classrooms.</p>
+          <p className="mt-6 text-xs text-slate-500">
+            Partner names, links, and logos are presented from official programme launch records. Institutional descriptions and emblems are maintained respectfully as provided.
+          </p>
+        </div>
+      </section>
+
+      <PhotoBand image="storage/ptrp-pilot-launch.jpg" objectPosition="center 40%" overlay="navy" className="py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            light
+            eyebrow="Collaborative Model"
+            title="No single institution prepares a teacher alone."
+            body="Teacher residencies thrive when national policy, teacher training colleges, demonstration schools, universities, and funders align around learner success."
+          />
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: Landmark,
+                title: "National Leadership",
+                body: "MINEDUC and REB establish policy direction, curriculum alignment, and quality standards.",
+              },
+              {
+                icon: School,
+                title: "School Practice",
+                body: "17 model schools open primary classrooms so residents learn by teaching alongside mentors.",
+              },
+              {
+                icon: Globe2,
+                title: "Academic Expertise",
+                body: "University partners contribute research, pedagogical tools, and classroom observation evidence.",
+              },
+              {
+                icon: UsersRound,
+                title: "Field Implementation",
+                body: "Implementing partners coordinate coaching, mentorship, and day-to-day programme delivery.",
+              },
+            ].map((item) => (
+              <div key={item.title} className="glass-panel-dark glass-card-hover p-6">
+                <span className="flex size-11 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-[#7dd3fc]">
+                  <item.icon className="size-5" />
+                </span>
+                <h3 className="font-display mt-6 text-lg font-extrabold text-white">{item.title}</h3>
+                <p className="mt-2.5 text-sm leading-6 text-slate-200/85">{item.body}</p>
+              </div>
+            ))}
           </div>
         </div>
-        <Link href="/contact" className="button-ghost-light">Get in touch <ArrowUpRight className="size-4" /></Link>
-      </div>
-    </section>
-  </main>;
+      </PhotoBand>
+
+      <section id="partner-with-us" className="scroll-mt-24 bg-white py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <div className="grid gap-12 lg:grid-cols-2 lg:items-start lg:gap-16">
+            <div>
+              <SectionHeading eyebrow="Partner With Us" title="Support the next chapter of the network." />
+              <p className="mt-5 text-[1.02rem] leading-[1.85] text-[#475b70]">
+                The PTR Alumni Network welcomes institutional collaborations that strengthen continuous teacher development, document classroom impact, and connect graduates nationwide.
+              </p>
+              <div className="mt-8 space-y-4">
+                {[
+                  {
+                    icon: HeartHandshake,
+                    title: "Programme & Alumni Support",
+                    body: "Support regional alumni learning circles, professional workshops, or classroom teaching kits.",
+                  },
+                  {
+                    icon: School,
+                    title: "School & District Collaboration",
+                    body: "Open primary classrooms for peer learning visits and mentor exchanges.",
+                  },
+                  {
+                    icon: Sparkles,
+                    title: "Research & Knowledge Sharing",
+                    body: "Collaborate on classroom observation studies, CBC toolkits, and evidence briefs.",
+                  },
+                ].map((item) => (
+                  <GlassPanel key={item.title} tone="frost" className="flex items-start gap-4 p-5">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                      <item.icon className="size-5" />
+                    </span>
+                    <div>
+                      <h3 className="font-display text-sm font-extrabold text-[#0b2347]">{item.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-[#52677d]">{item.body}</p>
+                    </div>
+                  </GlassPanel>
+                ))}
+              </div>
+            </div>
+
+            <GlassPanel tone="light" className="p-7 sm:p-9">
+              <span className="glass-pill-light">Start a Conversation</span>
+              <h2 className="font-display mt-4 text-2xl font-extrabold text-[#0b2347]">
+                Tell us how your institution would like to collaborate.
+              </h2>
+              <p className="mt-3 text-sm leading-7 text-[#475b70]">
+                Share a brief introduction to your organization and proposed partnership focus. Our administration responds through the confirmed network email channel.
+              </p>
+              <div className="mt-6 rounded-xl border border-slate-200/80 bg-white p-4">
+                <p className="text-[0.62rem] font-extrabold uppercase tracking-wider text-slate-400">Official Email</p>
+                <a
+                  href="mailto:info@ptr.rw?subject=Partnership%20with%20PTR%20Alumni%20Network"
+                  className="mt-1.5 inline-flex items-center gap-2 font-display text-lg font-extrabold text-[#0284c7] hover:underline"
+                >
+                  <Mail className="size-4" /> info@ptr.rw
+                </a>
+              </div>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link href="/contact" className="button-primary">
+                  Contact the Network <ArrowUpRight className="size-4" />
+                </Link>
+                <Link href="/about" className="button-secondary">
+                  About PTRP
+                </Link>
+              </div>
+              <p className="mt-6 text-xs font-semibold text-slate-400">
+                {brand.name} · {brand.tagline}
+              </p>
+            </GlassPanel>
+          </div>
+        </div>
+      </section>
+
+      <section className="cta-band py-16 md:py-20">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 md:flex-row md:items-center md:justify-between md:px-8 lg:px-12">
+          <div className="flex items-center gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-[#7dd3fc]">
+              <Handshake className="size-6" />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#7dd3fc]">Invest in Teachers</p>
+              <p className="font-display mt-1 text-xl font-extrabold text-white">
+                Strong institutional partnerships build strong primary classrooms.
+              </p>
+            </div>
+          </div>
+          <Link href="/contact" className="button-ghost-light">
+            Get in Touch <ArrowUpRight className="size-4" />
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
 }

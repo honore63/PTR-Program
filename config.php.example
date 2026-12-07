@@ -1,33 +1,4 @@
 <?php
-return [
-    'db_host' => '127.0.0.1',
-    'db_port' => 3306,
-    'db_name' => 'ptrp',
-    'db_user' => 'root',
-    'db_password' => '',
-    'base_path' => '/PTRP',
-    'manus_jwt_secret' => '',
-    // ----- Contact form email delivery (server-side only) -----
-    'smtp_host' => 'smtp.gmail.com',
-    'smtp_port' => 587,
-    'smtp_encryption' => 'tls', // tls (STARTTLS) or ssl (implicit TLS)
-    'smtp_username' => '',
-    'smtp_password' => '',
-    'smtp_from_email' => '', // Defaults to smtp_username
-    'smtp_from_name' => 'PTR Alumni Network',
-    // ----- Social Media Integration API credentials -----
-    // Facebook Graph API
-    'social_facebook_app_id' => '',
-    'social_facebook_app_secret' => '',
-    // Instagram Graph API (uses Facebook app credentials)
-    'social_instagram_app_id' => '',
-    'social_instagram_app_secret' => '',
-    // YouTube Data API v3
-    'social_youtube_api_key' => '',
-    // TikTok for Business API
-    'social_tiktok_app_id' => '',
-    'social_tiktok_app_secret' => '',
-    'social_tiktok_redirect_uri' => '',
-    // OAuth callback base URL (your domain, e.g. https://example.com/PTRP/api/social/oauth/callback)
-    'social_oauth_callback_base' => '',
-];
+declare(strict_types=1);
+
+return require __DIR__ . '/deploy/runtime-config.php';

@@ -1,342 +1,841 @@
-import { useState } from "react";
-import {
-  Mail, Phone, Building2, GraduationCap, Briefcase, ImagePlus,
-  CheckCircle2, AlertTriangle, UsersRound, ArrowUpRight, Image as ImageIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, FileSearch, FolderOpen, Loader2, ShieldCheck } from "lucide-react";
 import { Link } from "wouter";
-import { PageHero } from "@/components/ptrp/PageHero";
-import { apiRequest } from "@/lib/api";
 import { toast } from "sonner";
-import { bestPracticeCategories } from "@/data/ptrp";
+import { bestPracticeCategories, hostColleges } from "@/data/ptrp";
+import { apiRequest } from "@/lib/api";
+import { PageHero } from "@/components/ptrp/PageHero";
+import { GlassPanel } from "@/components/ptrp/DesignSystem";
+import { A4DocumentShell, A4Page } from "@/components/ptrp/a4/A4DocumentShell";
+import {
+  A4DeclarationBox,
+  A4DocumentUploader,
+  A4FieldGrid,
+  A4Input,
+  A4PhotoUpload,
+  A4RadioGroup,
+  A4RepeatableTable,
+  A4Section,
+  A4Select,
+  A4SignatureField,
+  A4Textarea,
+} from "@/components/ptrp/a4/A4Fields";
+import {
+  clearLocalDraft,
+  generateClientReferenceNumber,
+  loadLocalDraft,
+  saveLocalDraft,
+} from "@/components/ptrp/a4/a4Helpers";
+import type { A4Attachment, A4FormStatus, A4PdfSpec, A4ViewMode } from "@/components/ptrp/a4/types";
 
-export default function ResidentTeacherRegistration() {
-  const [form, setForm] = useState({
+const DRAFT_STORAGE_KEY = "resident_registration";
+const FORM_CODE = "PTRP-FORM-01";
+const FORM_TYPE = "resident_registration";
+const FORM_TITLE = "Official Resident Teacher Registration Form";
+
+type EduRow = { institution: string; qualification: string; specialization: string; year: string };
+type ExpRow = { schoolOrOrg: string; role: string; period: string; highlights: string };
+
+const emptyEduRow = (): EduRow => ({ institution: "", qualification: "", specialization: "", year: "" });
+const emptyExpRow = (): ExpRow => ({ schoolOrOrg: "", role: "", period: "", highlights: "" });
+
+function createInitialForm() {
+  return {
     fullName: "",
     email: "",
     phone: "",
     gender: "",
+    dateOfBirth: "",
+    district: "",
+    sector: "",
+    nationalIdOrRef: "",
     modelSchool: "",
+    hostTtc: "",
+    cohort: "Cohort 1 (2023–2024)",
+    participationYear: "2023–2024",
+    teachingExperience: "",
+    qualifications: "",
     position: "",
-    bestPractice: "",
-    bestPracticeDescription: "",
     subjects: "",
     skills: "",
+    bestPractice: "",
+    bestPracticeDescription: "",
     contributions: "",
     bio: "",
     photoUrl: "",
-  });
-  const [submitting, setSubmitting] = useState(false);
+    photoPreviewUrl: "",
+    educationRows: [emptyEduRow()],
+    experienceRows: [emptyExpRow()],
+    signatureUrl: "",
+    signaturePreviewUrl: "",
+    declarationAccepted: false,
+    publicConsent: true,
+    password: "",
+    confirmPassword: "",
+    website: "",
+  };
+}
+
+export default function ResidentTeacherRegistration() {
+  const [form, setForm] = useState(createInitialForm);
+  const [attachments, setAttachments] = useState<A4Attachment[]>([]);
+  const [referenceNumber, setReferenceNumber] = useState(() => generateClientReferenceNumber("REG"));
+  const [editToken, setEditToken] = useState<string | null>(null);
+  const [status, setStatus] = useState<A4FormStatus>("draft");
+  const [mode, setMode] = useState<A4ViewMode>("edit");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showAllPages, setShowAllPages] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedRecord, setSubmittedRecord] = useState<{ referenceNumber: string; submittedAt: string } | null>(null);
 
-  const validate = () => {
-    const newErrors: Record<string, string> = {};
-    if (!form.fullName.trim()) newErrors.fullName = "Full name is required.";
-    if (!form.email.trim()) newErrors.email = "Email address is required.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) newErrors.email = "Please enter a valid email address.";
-    if (!form.phone.trim()) newErrors.phone = "Phone number is required.";
-    else if (!/^[\d\s\-\+\(\)]+$/.test(form.phone)) newErrors.phone = "Please enter a valid phone number.";
-    if (!form.modelSchool.trim()) newErrors.modelSchool = "Model school is required.";
-    if (!form.position.trim()) newErrors.position = "Professional role is required.";
-    if (!form.bestPractice.trim()) newErrors.bestPractice = "Best practice area is required.";
-    if (!form.bestPracticeDescription.trim()) newErrors.bestPracticeDescription = "Please describe your best practice.";
-    if (!form.bio.trim()) newErrors.bio = "Professional biography is required.";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [resumeRef, setResumeRef] = useState("");
+  const [resumeToken, setResumeToken] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
+
+  const issuedDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  useEffect(() => {
+    const saved = loadLocalDraft<{
+      form: ReturnType<typeof createInitialForm>;
+      attachments: A4Attachment[];
+      referenceNumber: string;
+      editToken?: string | null;
+      savedAt?: string;
+    }>(DRAFT_STORAGE_KEY);
+    if (saved?.form) {
+      setForm({ ...createInitialForm(), ...saved.form });
+      if (Array.isArray(saved.attachments)) setAttachments(saved.attachments);
+      if (saved.referenceNumber) setReferenceNumber(saved.referenceNumber);
+      if (saved.editToken) setEditToken(saved.editToken);
+      if (saved.savedAt) setLastSavedAt(saved.savedAt);
+    }
+  }, []);
+
+  const updateField = <K extends keyof ReturnType<typeof createInitialForm>>(
+    field: K,
+    value: ReturnType<typeof createInitialForm>[K],
+  ) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field as string]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field as string];
+        return next;
+      });
+    }
   };
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
-    if (!allowed.includes(file.type)) {
-      toast.error("Only JPG, JPEG, PNG, and WebP images are allowed.");
-      return;
+  const validate = (): boolean => {
+    const next: Record<string, string> = {};
+    if (!form.fullName.trim()) next.fullName = "Full name is required.";
+    if (!form.email.trim()) next.email = "Email address is required.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = "Enter a valid email address.";
+    if (!form.phone.trim()) next.phone = "Phone number is required.";
+    else if (!/^[\d\s\-+()]+$/.test(form.phone.trim())) next.phone = "Enter a valid phone number.";
+    if (!form.modelSchool.trim()) next.modelSchool = "Model school is required.";
+    if (!form.position.trim()) next.position = "Professional role is required.";
+    if (!form.bestPractice.trim()) next.bestPractice = "Select a best practice category.";
+    if (!form.bestPracticeDescription.trim()) next.bestPracticeDescription = "Describe your pedagogical best practice.";
+    if (!form.bio.trim()) next.bio = "Professional biography is required.";
+    if (!form.password || form.password.length < 8) next.password = "Create a portal password of at least 8 characters.";
+    if (form.password !== form.confirmPassword) next.confirmPassword = "Passwords do not match.";
+    if (!form.declarationAccepted) next.declarationAccepted = "Please confirm the official declaration before submitting.";
+    setErrors(next);
+
+    if (Object.keys(next).length > 0) {
+      const page1Fields = ["fullName", "email", "phone", "modelSchool", "position"];
+      const hasPage1Err = page1Fields.some((k) => Boolean(next[k]));
+      if (!showAllPages) setCurrentPage(hasPage1Err ? 1 : 2);
+      toast.error("Please complete all highlighted required fields.");
+      return false;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image size must be under 5 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPhotoPreview(String(reader.result));
-      setForm({ ...form, photoUrl: String(reader.result) });
-    };
-    reader.readAsDataURL(file);
+    return true;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const buildSubmissionPayload = (includePassword = false) => ({
+    fullName: form.fullName.trim(),
+    email: form.email.trim(),
+    phone: form.phone.trim(),
+    gender: form.gender || undefined,
+    dateOfBirth: form.dateOfBirth || undefined,
+    district: form.district.trim(),
+    sector: form.sector.trim(),
+    nationalIdOrRef: form.nationalIdOrRef.trim(),
+    modelSchool: form.modelSchool.trim(),
+    hostTtc: form.hostTtc,
+    cohort: form.cohort,
+    participationYear: form.participationYear.trim(),
+    teachingExperience: form.teachingExperience.trim(),
+    qualifications: form.qualifications.trim(),
+    position: form.position.trim(),
+    subjects: form.subjects.trim(),
+    skills: form.skills.trim(),
+    bestPractice: form.bestPractice,
+    bestPracticeDescription: form.bestPracticeDescription.trim(),
+    contributions: form.contributions.trim(),
+    bio: form.bio.trim(),
+    photoUrl: form.photoUrl,
+    educationRows: form.educationRows.filter((r) => Object.values(r).some((v) => v.trim())),
+    experienceRows: form.experienceRows.filter((r) => Object.values(r).some((v) => v.trim())),
+    declarationAccepted: form.declarationAccepted,
+    publicConsent: form.publicConsent,
+    ...(includePassword && form.password ? { password: form.password } : {}),
+  });
+
+  const handleSaveDraft = async () => {
+    setSavingDraft(true);
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    try {
+      const attachmentIds = attachments.map((a) => a.id).filter((id): id is number => Boolean(id));
+      let nextRef = referenceNumber;
+      let nextToken = editToken;
+
+      try {
+        const res = await apiRequest<{ referenceNumber: string; editToken?: string }>("forms/drafts", {
+          method: "POST",
+          body: {
+            referenceNumber: editToken ? referenceNumber : undefined,
+            editToken: editToken ?? undefined,
+            formType: FORM_TYPE,
+            formTitle: FORM_TITLE,
+            submitterName: form.fullName.trim() || null,
+            submitterEmail: form.email.trim() || null,
+            payload: buildSubmissionPayload(),
+            signatureUrl: form.signatureUrl || null,
+            attachmentIds,
+          },
+        });
+        if (res.referenceNumber) nextRef = res.referenceNumber;
+        if (res.editToken) nextToken = res.editToken;
+        setReferenceNumber(nextRef);
+        setEditToken(nextToken ?? null);
+      } catch (apiErr: any) {
+        if (apiErr?.status !== 0 && apiErr?.status !== 404) {
+          throw apiErr;
+        }
+      }
+
+      const { password: _pw, confirmPassword: _cpw, ...safeLocalForm } = form;
+      saveLocalDraft(DRAFT_STORAGE_KEY, {
+        form: safeLocalForm,
+        attachments,
+        referenceNumber: nextRef,
+        editToken: nextToken,
+        savedAt: stamp,
+      });
+      setLastSavedAt(stamp);
+      toast.success(
+        nextToken
+          ? `Draft saved (${nextRef}). Keep your reference number & edit key to resume later.`
+          : `Draft saved locally (${stamp}).`,
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Could not save draft.");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleResumeDraft = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!resumeRef.trim()) {
+      toast.error("Enter a draft reference number.");
+      return;
+    }
+    setLookingUp(true);
+    try {
+      const q = new URLSearchParams({
+        reference: resumeRef.trim(),
+        ...(resumeToken.trim() ? { token: resumeToken.trim() } : {}),
+      });
+      const data = await apiRequest<any>(`forms/drafts/lookup?${q.toString()}`);
+      const p = data.payload || {};
+      setForm({
+        ...createInitialForm(),
+        ...p,
+        photoUrl: p.photoUrl || "",
+        photoPreviewUrl: p.photoUrl || "",
+        educationRows: Array.isArray(p.educationRows) && p.educationRows.length > 0 ? p.educationRows : [emptyEduRow()],
+        experienceRows: Array.isArray(p.experienceRows) && p.experienceRows.length > 0 ? p.experienceRows : [emptyExpRow()],
+        signatureUrl: data.signatureUrl || "",
+        signaturePreviewUrl: data.signatureUrl || "",
+        declarationAccepted: Boolean(p.declarationAccepted),
+      });
+      setAttachments(Array.isArray(data.attachments) ? data.attachments : []);
+      setReferenceNumber(data.referenceNumber);
+      if (resumeToken.trim()) setEditToken(resumeToken.trim());
+      setStatus(data.status || "draft");
+      setResumeOpen(false);
+      toast.success(`Loaded saved document ${data.referenceNumber}.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not load saved form.");
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleClear = () => {
+    setForm(createInitialForm());
+    setAttachments([]);
+    setErrors({});
+    setStatus("draft");
+    setSubmittedRecord(null);
+    setLastSavedAt(null);
+    setEditToken(null);
+    setReferenceNumber(generateClientReferenceNumber("REG"));
+    clearLocalDraft(DRAFT_STORAGE_KEY);
+  };
+
+  const handleSubmit = async () => {
+    if (!validate() || submitting) return;
     setSubmitting(true);
     try {
-      const result = await apiRequest("resident-teachers/register", {
+      const attachmentIds = attachments.map((a) => a.id).filter((id): id is number => Boolean(id));
+      const payload = buildSubmissionPayload(true);
+      const res = await apiRequest<{ referenceNumber: string; status: A4FormStatus }>("forms/submit", {
         method: "POST",
-        body: { ...form },
+        body: {
+          referenceNumber: editToken ? referenceNumber : undefined,
+          editToken: editToken ?? undefined,
+          formType: FORM_TYPE,
+          formTitle: FORM_TITLE,
+          submitterName: form.fullName.trim(),
+          submitterEmail: form.email.trim(),
+          payload,
+          signatureUrl: form.signatureUrl || null,
+          attachmentIds,
+          website: form.website,
+        },
       });
-      toast.success("Registration submitted successfully! Your profile is pending administrator review.");
-      setForm({
-        fullName: "", email: "", phone: "", gender: "", modelSchool: "",
-        position: "", bestPractice: "", bestPracticeDescription: "", subjects: "",
-        skills: "", contributions: "", bio: "", photoUrl: "",
+      const assignedRef = res.referenceNumber || referenceNumber;
+      setReferenceNumber(assignedRef);
+      setStatus("submitted");
+      setMode("preview");
+      clearLocalDraft(DRAFT_STORAGE_KEY);
+      setSubmittedRecord({
+        referenceNumber: assignedRef,
+        submittedAt: new Date().toISOString().slice(0, 10),
       });
-      setPhotoPreview(null);
-      setErrors({});
+      toast.success(`Registration submitted! Reference: ${assignedRef}`);
     } catch (err: any) {
-      if (err.status === 409) {
-        toast.error("A registration with this email already exists.");
+      if (err?.status === 409) {
+        toast.error("A registration with this email address already exists.");
       } else {
-        toast.error(err.message || "Registration failed. Please try again.");
+        toast.error(err?.message || "Submission failed. Please check your entries and try again.");
       }
     } finally {
       setSubmitting(false);
     }
   };
 
+  const buildPdfSpec = (): A4PdfSpec => ({
+    formCode: FORM_CODE,
+    title: FORM_TITLE,
+    subtitle: "Primary Teacher Residency Program · Cohort Directory & Practice Record",
+    referenceNumber,
+    status,
+    issuedDate,
+    applicantName: form.fullName || undefined,
+    applicantEmail: form.email || undefined,
+    portraitUrl: form.photoPreviewUrl || form.photoUrl || undefined,
+    signatureUrl: form.signaturePreviewUrl || form.signatureUrl || undefined,
+    signerName: form.fullName || undefined,
+    signedDate: issuedDate,
+    declarationText:
+      "I hereby declare that the biographical, academic, and classroom practice information provided in this document is accurate and complete. I authorize the PTR Alumni Network administration to verify my details and publish my approved profile in the public Resident Teachers directory.",
+    declarationAccepted: form.declarationAccepted,
+    attachments,
+    sections: [
+      {
+        title: "Section 1 — Personal & Contact Information",
+        fields: [
+          { label: "Full Name", value: form.fullName },
+          { label: "Email Address", value: form.email },
+          { label: "Phone Number", value: form.phone },
+          { label: "Gender", value: form.gender },
+          { label: "District of Service", value: form.district },
+          { label: "National ID / Teacher Ref.", value: form.nationalIdOrRef },
+        ],
+      },
+      {
+        title: "Section 2 — School & Residency Programme Details",
+        fields: [
+          { label: "Model Primary School", value: form.modelSchool },
+          { label: "Host Teacher Training College", value: form.hostTtc },
+          { label: "Residency Cohort", value: form.cohort },
+          { label: "Current Role / Position", value: form.position },
+          { label: "Subjects Taught", value: form.subjects, fullWidth: true },
+          { label: "Core Pedagogical Skills", value: form.skills, fullWidth: true },
+        ],
+      },
+      {
+        title: "Section 3 — Educational Background",
+        table: {
+          columns: ["Institution / TTC", "Qualification / Degree", "Specialization", "Year"],
+          rows: form.educationRows
+            .filter((r) => Object.values(r).some((v) => v.trim()))
+            .map((r) => [r.institution, r.qualification, r.specialization, r.year]),
+        },
+      },
+      {
+        title: "Section 4 — Pedagogical Best Practice & Experience",
+        fields: [{ label: "Best Practice Category", value: form.bestPractice, fullWidth: true }],
+        paragraphs: [
+          { label: "Best Practice Methodology & Impact", text: form.bestPracticeDescription },
+          { label: "Key Contributions & Initiatives", text: form.contributions },
+          { label: "Professional Biography", text: form.bio },
+        ],
+        table: {
+          columns: ["School / Organization", "Role Held", "Period", "Key Outcomes"],
+          rows: form.experienceRows
+            .filter((r) => Object.values(r).some((v) => v.trim()))
+            .map((r) => [r.schoolOrOrg, r.role, r.period, r.highlights]),
+        },
+      },
+    ],
+  });
+
   return (
-    <main className="min-h-screen bg-[#f6fafb]">
-      <header className="border-b border-[#e2eef0] bg-white sticky top-0 z-40">
-        <div className="mx-auto max-w-[1400px] px-5 md:px-8 h-[78px] flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="brand-mark bg-[#0098d9] border-2 border-[#0098d9] rounded-full flex items-center justify-center w-8 h-8">
-              <GraduationCap className="size-5 text-white" />
-            </span>
-            <span className="text-[1.25rem] font-extrabold tracking-[-0.02em] text-[#0b2347]">PTR Alumni Network</span>
+    <main className="bg-[#edf2f7]">
+      <div className="no-print">
+        <PageHero
+          eyebrow="Resident Teachers Directory"
+          title="Register as a Resident Teacher"
+          description="Complete the official interactive A4 Resident Teacher Registration Form. Save drafts, upload your portrait and certificates, sign digitally, export to PDF, and submit directly for administrator verification."
+          meta="Official Form PTRP-FORM-01 · 2-Page A4 Document"
+          icon={ShieldCheck}
+        >
+          <Link href="/residents" className="button-ghost-light">
+            <ArrowLeft className="size-4" /> Back to Resident Teachers
           </Link>
-          <Link href="/" className="button-ghost-light">← Back to site</Link>
-        </div>
-      </header>
-
-      <PageHero
-        eyebrow="Join the Resident Teachers Directory"
-        title="Register as a Resident Teacher"
-        description="Share your professional story with the PTR Alumni Network. Your registration will be reviewed by an administrator before it appears publicly."
-        image="/gallery/gallery-03.jpg"
-        imageAlt="Resident teacher sharing professional story at a model school"
-        imageCredit="Photo: MINEDUC · PTR Alumni Network"
-      />
-
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12 py-12 md:py-20 lg:py-24">
-        <div className="grid gap-12 lg:grid-cols-[1fr_0.6fr] items-start">
-          <div>
-            <p className="eyebrow text-[#0098d9] mb-4">Join the Resident Teachers Directory</p>
-            <h1 className="text-[2.5rem] md:text-[3.5rem] font-extrabold leading-[1.05] tracking-[-0.02em] text-[#0b2347] mb-6">
-              Register Your Profile
-            </h1>
-            <p className="text-[#4b5563] text-lg leading-[1.8] max-w-xl">
-              Share your professional story with the PTR Alumni Network. Your registration will be reviewed by an administrator before it appears publicly.
-            </p>
-
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              {[
-                { icon: UsersRound, title: "Verified Directory", body: "Your profile will be reviewed and published by program administrators." },
-                { icon: Briefcase, title: "Professional Showcase", body: "Highlight your best practice, contributions, and achievements." },
-                { icon: ImagePlus, title: "Profile Photo", body: "Upload your professional photograph for your directory card." },
-              ].map((item) => (
-                <div key={item.title} className="border border-[#e2eef0] bg-white rounded-xl p-6">
-                  <div className="flex size-10 items-center justify-center rounded-lg bg-[#e0f2fe] text-[#0098d9] mb-4">
-                    <item.icon className="size-5" />
-                  </div>
-                  <h3 className="text-lg font-extrabold tracking-[-0.03em] text-[#0b2347]">{item.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-[#4b5563]">{item.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-7 md:p-8 border border-[#e2eef0] shadow-sm">
-            <h2 className="mb-6 text-2xl font-extrabold text-[#0b2347]">Registration Form</h2>
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Personal Details */}
-              <fieldset className="border border-[#e2eef0] rounded-xl p-6">
-                <legend className="px-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#0098d9]">Personal Details</legend>
-                <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Full Name <span className="text-[#e11d48]">*</span></label>
-                    <input
-                      type="text"
-                      required
-                      value={form.fullName}
-                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                      placeholder="Honore Tuyishime"
-                      className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.fullName ? "border-red-500" : "border-[#d1d5db]"}`}
-                    />
-                    {errors.fullName && <p className="text-[0.6rem] text-red-600">{errors.fullName}</p>}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Email Address <span className="text-[#e11d48]">*</span></label>
-                    <input
-                      type="email"
-                      required
-                      value={form.email}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="tuyishimehonore63@gmail.com"
-                      className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.email ? "border-red-500" : "border-[#d1d5db]"}`}
-                    />
-                    {errors.email && <p className="text-[0.6rem] text-red-600">{errors.email}</p>}
-                  </div>
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Phone Number <span className="text-[#e11d48]">*</span></label>
-                  <input
-                    type="tel"
-                    required
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="0791684429"
-                    className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.phone ? "border-red-500" : "border-[#d1d5db]"}`}
-                  />
-                  {errors.phone && <p className="text-[0.6rem] text-red-600">{errors.phone}</p>}
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Gender</label>
-                  <select
-                    value={form.gender}
-                    onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                    className="px-4 py-2.5 rounded-lg border border-[#d1d5db] text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                  >
-                    <option value="">Prefer not to say</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-              </fieldset>
-
-              {/* Photo Upload */}
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Profile Photograph</label>
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    {photoPreview ? (
-                      <img src={photoPreview} alt="Profile preview" className="w-24 h-24 rounded-full object-cover border-2 border-[#0098d9]" />
-                    ) : (
-                      <div className="w-24 h-24 rounded-full flex items-center justify-center bg-[#f8fafc] border-2 border-[#cbd5e1] text-[#64748b]">
-                        <ImageIcon className="size-8" />
-                      </div>
-                    )}
-                    <label className="absolute bottom-0 right-0 flex items-center justify-center w-8 h-8 rounded-full bg-[#0098d9] text-white cursor-pointer hover:bg-[#007ab0] transition-all">
-                      <ImagePlus className="size-4" />
-                      <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" onChange={handlePhotoChange} className="hidden" />
-                    </label>
-                  </div>
-                  <p className="text-[0.6rem] text-[#64748b]">JPG, JPEG, PNG, or WebP. Max 5 MB.</p>
-                </div>
-              </div>
-
-              {/* Professional Information */}
-              <fieldset className="border border-[#e2eef0] rounded-xl p-6">
-                <legend className="px-2 text-xs font-extrabold uppercase tracking-[0.12em] text-[#0098d9]">Professional Information</legend>
-                <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Model School <span className="text-[#e11d48]">*</span></label>
-                    <input
-                      type="text"
-                      required
-                      value={form.modelSchool}
-                      onChange={(e) => setForm({ ...form, modelSchool: e.target.value })}
-                      placeholder="Rukara Model School"
-                      className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.modelSchool ? "border-red-500" : "border-[#d1d5db]"}`}
-                    />
-                    {errors.modelSchool && <p className="text-[0.6rem] text-red-600">{errors.modelSchool}</p>}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Professional Role <span className="text-[#e11d48]">*</span></label>
-                    <input
-                      type="text"
-                      required
-                      value={form.position}
-                      onChange={(e) => setForm({ ...form, position: e.target.value })}
-                      placeholder="Program Designer, ICT Practitioner, Website Manager"
-                      className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.position ? "border-red-500" : "border-[#d1d5db]"}`}
-                    />
-                    {errors.position && <p className="text-[0.6rem] text-red-600">{errors.position}</p>}
-                  </div>
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Best Practice Area <span className="text-[#e11d48]">*</span></label>
-                  <select
-                    required
-                    value={form.bestPractice}
-                    onChange={(e) => setForm({ ...form, bestPractice: e.target.value })}
-                    className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.bestPractice ? "border-red-500" : "border-[#d1d5db]"}`}
-                  >
-                    <option value="">Select a category</option>
-                    {bestPracticeCategories.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-                  </select>
-                  {errors.bestPractice && <p className="text-[0.6rem] text-red-600">{errors.bestPractice}</p>}
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Best Practice Description <span className="text-[#e11d48]">*</span></label>
-                  <textarea
-                    required
-                    value={form.bestPracticeDescription}
-                    onChange={(e) => setForm({ ...form, bestPracticeDescription: e.target.value })}
-                    rows={4}
-                    placeholder="Describe your best practice in education..."
-                    className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.bestPracticeDescription ? "border-red-500" : "border-[#d1d5db]"}`}
-                  />
-                  {errors.bestPracticeDescription && <p className="text-[0.6rem] text-red-600">{errors.bestPracticeDescription}</p>}
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Teaching Subjects / Specialization</label>
-                  <input
-                    type="text"
-                    value={form.subjects}
-                    onChange={(e) => setForm({ ...form, subjects: e.target.value })}
-                    placeholder="ICT, Educational Technology, Digital Literacy"
-                    className="px-4 py-2.5 rounded-lg border border-[#d1d5db] text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                  />
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Skills &amp; Professional Interests</label>
-                  <input
-                    type="text"
-                    value={form.skills}
-                    onChange={(e) => setForm({ ...form, skills: e.target.value })}
-                    placeholder="ICT Integration, Lesson Planning, Web Development"
-                    className="px-4 py-2.5 rounded-lg border border-[#d1d5db] text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                  />
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Program Contributions &amp; Achievements</label>
-                  <textarea
-                    value={form.contributions}
-                    onChange={(e) => setForm({ ...form, contributions: e.target.value })}
-                    rows={3}
-                    placeholder="Designed the 21st Century Lesson Plan Generator..."
-                    className="px-4 py-2.5 rounded-lg border border-[#d1d5db] text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all"
-                  />
-                </div>
-                <div className="mt-5 flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase tracking-wide text-[#4b5563]">Professional Biography <span className="text-[#e11d48]">*</span></label>
-                  <textarea
-                    required
-                    value={form.bio}
-                    onChange={(e) => setForm({ ...form, bio: e.target.value })}
-                    rows={5}
-                    placeholder="Tell us about your work in education..."
-                    className={`px-4 py-2.5 rounded-lg border text-sm text-[#111] focus:ring-2 focus:ring-[#0098d9] focus:border-transparent outline-none transition-all ${errors.bio ? "border-red-500" : "border-[#d1d5db]"}`}
-                  />
-                  {errors.bio && <p className="text-[0.6rem] text-red-600">{errors.bio}</p>}
-                </div>
-              </fieldset>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="button-primary w-full py-4 font-bold text-sm tracking-wide disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {submitting ? "Submitting…" : "Submit Registration"}
-              </button>
-              <p className="mt-3 text-[0.65rem] text-[#64748b] text-center">
-                Your registration will be reviewed by an administrator. You will be notified when your profile is approved and published.
-              </p>
-            </form>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => setResumeOpen((v) => !v)}
+            className="button-primary"
+          >
+            <FolderOpen className="size-4" /> Resume Saved Draft
+          </button>
+        </PageHero>
       </div>
+
+      <section className="mx-auto max-w-[1040px] px-3 py-8 sm:px-6 lg:px-8">
+        {resumeOpen && (
+          <GlassPanel tone="light" className="no-print mb-5 p-4 sm:p-5">
+            <form onSubmit={handleResumeDraft} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Reference Number
+                </label>
+                <input
+                  type="text"
+                  placeholder="PTRP-REG-2026-XXXXXX"
+                  value={resumeRef}
+                  onChange={(e) => setResumeRef(e.target.value)}
+                  className="field-input"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Draft Edit Token (if anonymous)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional if signed in"
+                  value={resumeToken}
+                  onChange={(e) => setResumeToken(e.target.value)}
+                  className="field-input font-mono text-xs"
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <button type="submit" disabled={lookingUp} className="button-primary h-[42px] px-4 text-xs">
+                  {lookingUp ? <Loader2 className="size-4 animate-spin" /> : <FileSearch className="size-4" />}
+                  <span>Load Draft</span>
+                </button>
+              </div>
+            </form>
+          </GlassPanel>
+        )}
+
+        {submittedRecord && (
+          <div className="no-print mb-5 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-xs sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-emerald-950">
+                  Official Submission Recorded ({submittedRecord.referenceNumber})
+                </h2>
+                <p className="mt-1 text-sm text-emerald-900">
+                  Your Resident Teacher profile is saved and queued for administrator verification. Keep or download the completed A4 document below for your records.
+                </p>
+              </div>
+            </div>
+            <button type="button" onClick={handleClear} className="button-secondary shrink-0 text-xs">
+              Start New Form
+            </button>
+          </div>
+        )}
+
+        {editToken && !submittedRecord && (
+          <div className="no-print mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
+            <strong>Saved Draft Recovery Key:</strong> Reference{" "}
+            <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">{referenceNumber}</code> · Edit Token{" "}
+            <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">{editToken}</code>
+          </div>
+        )}
+
+        <label aria-hidden="true" className="no-print absolute -left-[10000px] h-px w-px overflow-hidden">
+          Leave empty
+          <input tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => updateField("website", e.target.value)} />
+        </label>
+
+        <A4DocumentShell
+          formCode={FORM_CODE}
+          formType={FORM_TYPE}
+          title={FORM_TITLE}
+          instructions="Please complete all required fields (*) accurately. Use Page 1 for Personal, School & Educational records, and Page 2 for Best Practices, Certificates Upload & Signature."
+          referenceNumber={referenceNumber}
+          status={status}
+          issuedDate={issuedDate}
+          mode={mode}
+          onModeChange={setMode}
+          currentPage={currentPage}
+          totalPages={2}
+          onPageChange={setCurrentPage}
+          pageLabels={["Profile & Education", "Practice, Docs & Sign"]}
+          showAllPages={showAllPages}
+          onShowAllPagesChange={setShowAllPages}
+          onSaveDraft={handleSaveDraft}
+          savingDraft={savingDraft}
+          lastSavedAt={lastSavedAt}
+          onClear={handleClear}
+          onSubmit={handleSubmit}
+          submitting={submitting}
+          submitLabel="Submit Registration"
+          uploadTargetId="reg-supporting-docs"
+          pdfSpec={buildPdfSpec}
+          readOnly={Boolean(submittedRecord)}
+        >
+          <A4Page
+            pageNumber={1}
+            totalPages={2}
+            formCode={FORM_CODE}
+            title={FORM_TITLE}
+            subtitle="Primary Teacher Residency Program (PTRP), Rwanda · Cohort Registration Sheet"
+            referenceNumber={referenceNumber}
+            status={status}
+            issuedDate={issuedDate}
+            instructions="Complete Personal, School & Educational records on Page 1, then continue to Page 2 for Pedagogical Best Practice, Supporting Documents, and Signature."
+            visible={showAllPages || currentPage === 1}
+            rightSlot={
+              <A4PhotoUpload
+                photoUrl={form.photoUrl}
+                previewUrl={form.photoPreviewUrl}
+                formType={FORM_TYPE}
+                onUploaded={(att) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    photoUrl: att.isLocalOnly ? "" : att.url,
+                    photoPreviewUrl: att.previewDataUrl || att.url,
+                  }));
+                  if (att.id) setAttachments((prev) => [...prev.filter((p) => p.fieldName !== "portrait"), att]);
+                }}
+                onRemove={() => {
+                  setForm((prev) => ({ ...prev, photoUrl: "", photoPreviewUrl: "" }));
+                  setAttachments((prev) => prev.filter((p) => p.fieldName !== "portrait"));
+                }}
+              />
+            }
+          >
+            <A4Section number={1} title="Personal & Contact Information">
+              <A4FieldGrid columns={2}>
+                <A4Input
+                  label="Full Name"
+                  required
+                  value={form.fullName}
+                  onChange={(v) => updateField("fullName", v)}
+                  placeholder="e.g. Jean Baptiste Ndayambaje"
+                  error={errors.fullName}
+                />
+                <A4Input
+                  label="Email Address"
+                  type="email"
+                  required
+                  value={form.email}
+                  onChange={(v) => updateField("email", v)}
+                  placeholder="resident@school.rw"
+                  error={errors.email}
+                />
+                <A4Input
+                  label="Phone Number"
+                  type="tel"
+                  required
+                  value={form.phone}
+                  onChange={(v) => updateField("phone", v)}
+                  placeholder="+250 788 000 000"
+                  error={errors.phone}
+                />
+                <A4RadioGroup
+                  label="Gender"
+                  value={form.gender}
+                  onChange={(v) => updateField("gender", v)}
+                  options={[
+                    { value: "female", label: "Female" },
+                    { value: "male", label: "Male" },
+                    { value: "prefer_not_to_say", label: "Prefer not to say" },
+                  ]}
+                />
+                <A4Input
+                  label="Date of Birth"
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={(v) => updateField("dateOfBirth", v)}
+                />
+                <A4Input
+                  label="District of Service"
+                  value={form.district}
+                  onChange={(v) => updateField("district", v)}
+                  placeholder="e.g. Gisagara / Gicumbi / Kigali"
+                />
+                <A4Input
+                  label="Sector"
+                  value={form.sector}
+                  onChange={(v) => updateField("sector", v)}
+                  placeholder="e.g. Save / Rukara"
+                />
+                <A4Input
+                  label="Teacher ID / National Reference"
+                  value={form.nationalIdOrRef}
+                  onChange={(v) => updateField("nationalIdOrRef", v)}
+                  placeholder="Optional reference code"
+                />
+              </A4FieldGrid>
+            </A4Section>
+
+            <A4Section number={2} title="School, Residency & Portal Account Setup">
+              <A4FieldGrid columns={2}>
+                <A4Input
+                  label="Model Primary School"
+                  required
+                  value={form.modelSchool}
+                  onChange={(v) => updateField("modelSchool", v)}
+                  placeholder="e.g. GS Save Model School"
+                  error={errors.modelSchool}
+                />
+                <A4Select
+                  label="Host Teacher Training College (TTC)"
+                  value={form.hostTtc}
+                  onChange={(v) => updateField("hostTtc", v)}
+                  options={hostColleges.map((c) => ({ value: c.name, label: `${c.name} (${c.district})` }))}
+                />
+                <A4Input
+                  label="Current Position / Role"
+                  required
+                  value={form.position}
+                  onChange={(v) => updateField("position", v)}
+                  placeholder="e.g. Resident Numeracy Teacher"
+                  error={errors.position}
+                />
+                <A4Select
+                  label="Residency Cohort"
+                  value={form.cohort}
+                  onChange={(v) => updateField("cohort", v)}
+                  options={[
+                    { value: "Cohort 1 (2023–2024)", label: "Cohort 1 (2023–2024)" },
+                    { value: "Cohort 2 (2024–2025)", label: "Cohort 2 (2024–2025)" },
+                    { value: "Cohort 3 (2025–2026)", label: "Cohort 3 (2025–2026)" },
+                  ]}
+                />
+                <A4Input
+                  label="Participation Year"
+                  value={form.participationYear}
+                  onChange={(v) => updateField("participationYear", v)}
+                  placeholder="e.g. 2023–2024"
+                />
+                <A4Input
+                  label="Teaching Experience"
+                  value={form.teachingExperience}
+                  onChange={(v) => updateField("teachingExperience", v)}
+                  placeholder="e.g. 3 years"
+                />
+                <A4Input
+                  label="Highest Qualification"
+                  value={form.qualifications}
+                  onChange={(v) => updateField("qualifications", v)}
+                  placeholder="e.g. A2 TTC Certificate / Bachelor of Education"
+                />
+                <A4Input
+                  label="Create Residents Portal Password"
+                  type="password"
+                  required
+                  value={form.password}
+                  onChange={(v) => updateField("password", v)}
+                  placeholder="Minimum 8 characters"
+                  error={errors.password}
+                />
+                <A4Input
+                  label="Confirm Portal Password"
+                  type="password"
+                  required
+                  value={form.confirmPassword}
+                  onChange={(v) => updateField("confirmPassword", v)}
+                  placeholder="Re-enter password"
+                  error={errors.confirmPassword}
+                />
+              </A4FieldGrid>
+              <div className="mt-3 rounded border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] text-sky-900">
+                <strong>Approval Notice:</strong> Submitting this form creates a <strong>Pending Application</strong>. Your Residents Portal login activates only after an administrator verifies and approves your registration.
+              </div>
+              <label className="mt-2.5 flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.publicConsent}
+                  onChange={(e) => updateField("publicConsent", e.target.checked)}
+                  className="size-4 accent-[#0284c7]"
+                />
+                <span>I consent to displaying my approved educator profile in the public PTRP Community Directory (individual contact fields can be controlled later in the Residents Portal).</span>
+              </label>
+              <div className="mt-3">
+                <A4FieldGrid columns={2}>
+                  <A4Input
+                    label="Subjects Taught"
+                    fullWidth
+                    value={form.subjects}
+                    onChange={(v) => updateField("subjects", v)}
+                    placeholder="e.g. Mathematics, Kinyarwanda Literacy, English, SET"
+                  />
+                  <A4Input
+                    label="Key Pedagogical Skills & Competencies"
+                    fullWidth
+                    value={form.skills}
+                    onChange={(v) => updateField("skills", v)}
+                    placeholder="e.g. Active Learning, Early Grade Assessment, Inclusive Pedagogy"
+                  />
+                </A4FieldGrid>
+              </div>
+            </A4Section>
+
+            <A4Section number={3} title="Educational Background">
+              <A4RepeatableTable
+                label="Academic Qualifications & Teacher Training"
+                columns={[
+                  { key: "institution", label: "Institution / College", placeholder: "e.g. TTC Save" },
+                  { key: "qualification", label: "Certificate / Degree", placeholder: "A2 / Diploma / B.Ed" },
+                  { key: "specialization", label: "Specialization", placeholder: "Primary Education" },
+                  { key: "year", label: "Year", placeholder: "2024", widthClass: "w-20" },
+                ]}
+                rows={form.educationRows}
+                onChange={(rows) => updateField("educationRows", rows as EduRow[])}
+                emptyRow={emptyEduRow}
+                addLabel="Add Qualification"
+              />
+            </A4Section>
+          </A4Page>
+
+          <A4Page
+            pageNumber={2}
+            totalPages={2}
+            formCode={FORM_CODE}
+            title={FORM_TITLE}
+            referenceNumber={referenceNumber}
+            status={status}
+            issuedDate={issuedDate}
+            visible={showAllPages || currentPage === 2}
+          >
+            <A4Section number={4} title="Pedagogical Best Practice & Experience">
+              <A4FieldGrid columns={1}>
+                <A4Select
+                  label="Primary Best Practice Area"
+                  required
+                  value={form.bestPractice}
+                  onChange={(v) => updateField("bestPractice", v)}
+                  options={bestPracticeCategories.map((cat) => ({ value: cat, label: cat }))}
+                  error={errors.bestPractice}
+                />
+                <A4Textarea
+                  label="Best Practice Methodology & Classroom Impact"
+                  required
+                  rows={4}
+                  value={form.bestPracticeDescription}
+                  onChange={(v) => updateField("bestPracticeDescription", v)}
+                  placeholder="Describe the teaching method, learner engagement approach, and classroom outcomes..."
+                  error={errors.bestPracticeDescription}
+                />
+                <A4Textarea
+                  label="School Contributions & Co-Curricular Leadership"
+                  rows={3}
+                  value={form.contributions}
+                  onChange={(v) => updateField("contributions", v)}
+                  placeholder="Mentoring peers, reading clubs, community of practice initiatives..."
+                />
+                <A4Textarea
+                  label="Professional Biography"
+                  required
+                  rows={3}
+                  value={form.bio}
+                  onChange={(v) => updateField("bio", v)}
+                  placeholder="Summarize your journey as an educator in the Primary Teacher Residency Program..."
+                  error={errors.bio}
+                />
+              </A4FieldGrid>
+
+              <A4RepeatableTable
+                label="Teaching & Professional Experience"
+                columns={[
+                  { key: "schoolOrOrg", label: "School / Organization", placeholder: "Model school name" },
+                  { key: "role", label: "Role / Subject", placeholder: "Resident Teacher" },
+                  { key: "period", label: "Period", placeholder: "2023–2024", widthClass: "w-28" },
+                  { key: "highlights", label: "Highlights", placeholder: "Key responsibility" },
+                ]}
+                rows={form.experienceRows}
+                onChange={(rows) => updateField("experienceRows", rows as ExpRow[])}
+                emptyRow={emptyExpRow}
+                addLabel="Add Experience"
+              />
+            </A4Section>
+
+            <A4Section number={5} title="Supporting Documents & Certificates" id="reg-supporting-docs">
+              <A4DocumentUploader
+                id="reg-supporting-docs-box"
+                formType={FORM_TYPE}
+                fieldName="certificate_or_cv"
+                attachments={attachments.filter((a) => a.fieldName !== "portrait" && a.fieldName !== "signature")}
+                onChange={(docs) => {
+                  const special = attachments.filter((a) => a.fieldName === "portrait" || a.fieldName === "signature");
+                  setAttachments([...special, ...docs]);
+                }}
+              />
+            </A4Section>
+
+            <A4Section number={6} title="Declaration, Authorization & Applicant Signature">
+              <A4DeclarationBox
+                text="I hereby declare that the biographical, academic, and classroom practice information provided in this document is accurate and complete. I authorize the PTR Alumni Network administration to verify my details and publish my approved profile in the public Resident Teachers directory."
+                checked={form.declarationAccepted}
+                onChange={(checked) => updateField("declarationAccepted", checked)}
+                error={errors.declarationAccepted}
+              />
+
+              <A4SignatureField
+                signatureUrl={form.signatureUrl}
+                previewDataUrl={form.signaturePreviewUrl}
+                signerName={form.fullName}
+                signedDate={issuedDate}
+                formType={FORM_TYPE}
+                onChange={(url, preview) => {
+                  setForm((prev) => ({
+                    ...prev,
+                    signatureUrl: url.startsWith("data:") ? "" : url,
+                    signaturePreviewUrl: preview || url,
+                  }));
+                }}
+              />
+            </A4Section>
+          </A4Page>
+        </A4DocumentShell>
+      </section>
     </main>
   );
 }

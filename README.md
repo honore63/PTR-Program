@@ -120,7 +120,7 @@ This repository is honest about what is and is not implemented. The following li
 
 - **Alumni profiles are placeholders.** They are labelled “Profile under review” and do not represent verified individuals or placements.
 - **No member accounts or networking dashboard.** Membership is a `mailto:` request reviewed outside the site. The `/portal` page is informational.
-- **Admin roles are `user`, `editor`, and `admin`.** Editors can manage page layouts, banners, media, and navigation; administrator-only modules remain restricted to admins. Reviewer-specific permissions and a separate super-administrator tier are not implemented.
+- **Account roles are `user`, `editor`, `admin`, and `super_admin`.** Editors can manage page layouts, banners, media, and navigation; admins and super administrators can access the full administration workspace. Only a super administrator can create or modify a super-administrator account. Reviewer-specific permissions are not implemented.
 - **SMTP delivery requires deployment credentials.** Contact messages are stored even when SMTP is unavailable; configure the server-side SMTP settings before expecting email delivery. The unrelated email-notification module is not implemented.
 - **The CMS is not yet a complete visual website builder.** Published page layouts can replace supported public routes; dedicated content modules and bundled pages still have module-specific behavior. Homepage carousel management, per-section visibility/scheduling, drag-and-drop design settings, and translation management are not fully implemented.
 - **School location records are incomplete.** The `/network` map uses OpenStreetMap tiles and Google Maps search-result coordinates, and links to Google Maps for directions. Amber pins are area-level references where Google Maps did not identify an exact school entrance. Confirm the destination before travelling; sector/address details and exact coordinates should be verified by program administrators.
@@ -248,7 +248,10 @@ PTR-Program/
 │       ├── main.tsx              # React bootstrap
 │       └── platform.d.ts         # Typings for window.__MANUS_CONFIG__
 ├── database/
-│   └── ptrp.sql                  # XAMPP-ready schema, indexes, and foreign keys
+│   ├── full_database.sql         # Schema-only MySQL reconstruction
+│   ├── initial_setup.sql         # Essential branding/navigation defaults
+│   ├── verification.sql          # Table, column, index, and FK checks
+│   └── migrations/               # Additive migrations for existing databases
 ├── drizzle/
 │   ├── schema.ts                 # Drizzle table definitions and inferred types
 │   ├── relations.ts
@@ -319,25 +322,26 @@ pnpm install --frozen-lockfile
 
 ### 3. Create the database
 
-Start MySQL, then import the provided schema:
+Start MySQL, copy `.env.example` to `.env`, and import the reconstructed schema:
 
 ```bash
-mysql -u root -p < database/ptrp.sql
+mysql -u root -p < database/full_database.sql
+mysql -u root -p ptrp < database/initial_setup.sql
 ```
 
-Or, in phpMyAdmin, select **Import** and choose `database/ptrp.sql`. The script creates the `ptrp` database if needed and installs the application tables.
+Or import `database/full_database.sql` and then `database/initial_setup.sql` in phpMyAdmin. The schema creates the `ptrp` database and all 23 application tables. `database/README.md` documents XAMPP environment configuration and verification.
 
-For an existing XAMPP installation, back up `ptrp` first, then apply `database/migrations/20261105_website_cms.sql` in phpMyAdmin or with the MySQL CLI. This additive migration preserves existing content, adds CMS settings/navigation/page banners and the missing Admin Portal tables, and seeds the verified coordinators and 17 model-school records without duplicating matching schools.
+For an existing installation, take and verify a backup first and apply only the unapplied migrations required for that installation. Do not import a fresh-install schema over an existing production database.
 
-After applying the existing CMS migration, back up the database again and apply `database/migrations/20261105_contact_messages.sql` to add the contact-message inbox. Fresh installations using `database/ptrp.sql` already include this table. The migration is additive and does not modify existing records.
+The fresh schema already includes the contact-message inbox and all current migration-defined tables/columns.
 
-For email-or-username login on an existing installation, back up the database and apply `database/migrations/20261108_username_login.sql`. It adds the nullable unique username column and assigns `Resistant` only if the matching account already has the `admin` role. For a fresh install, run or re-run the migration after promoting that admin account. Check `SELECT id, email, username, role FROM users WHERE LOWER(email) = LOWER('ptrpresidenteachers100@gmail.com');` to confirm the assignment. Other accounts can continue signing in with their email; assign a unique username to an account in the database if username login is needed for it.
+For email-or-username login on an existing installation, back up the database and apply `database/migrations/20261108_username_login.sql`. It adds the nullable unique username column and assigns `Resistant` only if the matching account already has the `admin` role. For a fresh install, run or re-run the migration after promoting the intended admin account only if that account should receive the configured username alias. Other accounts can continue signing in with their email.
 
 To run the Vite preview against a local XAMPP backend, start Apache and MySQL and apply any required database migrations. `pnpm dev:static` proxies `/PTRP/api/*` to `http://localhost/PTRP/api/*` by default; set `VITE_API_PROXY_TARGET` to another Apache origin if needed. The PHP API serves public resident profiles and protects resident administration endpoints with administrator authentication.
 
 For editor access, apply `database/migrations/20261106_editor_member_roles.sql` to existing installations. The API also upgrades older `users.role` enums on startup when the database account has permission to alter the table.
 
-Verify:
+Verify by running `database/verification.sql` in phpMyAdmin, or inspect:
 
 ```sql
 USE ptrp;
@@ -359,8 +363,14 @@ The shared public page-header design uses PTRP photography, responsive cover cro
 cp config.php.example config.php
 ```
 
-Edit `config.php` with database credentials, the deployment base path, and a random session-signing secret of at least 32 characters. See [Configuration](#configuration). The file is gitignored and denied by `.htaccess`.
-Configure the SMTP keys from [Configuration](#configuration) in the server-only `config.php` to enable contact email delivery. Until credentials are configured, contact messages remain stored and visible in the Admin Portal, and the form reports email delivery failure instead of claiming success.
+`config.php.example` delegates to `deploy/runtime-config.php`; configure the
+server-side `DB_*`, `BASE_PATH`, and `MANUS_JWT_SECRET` environment variables
+instead of putting credentials in source. For local XAMPP, see
+[`database/README.md`](./database/README.md) for Apache environment setup.
+Configure SMTP variables in the server environment to enable contact email
+delivery. Until authorized credentials are configured, messages remain stored
+in the Admin Portal and the form reports delivery failure rather than claiming
+success.
 
 ### 5. Build the frontend
 
@@ -527,7 +537,7 @@ Stores registered email/password accounts and any accounts created by the separa
 | `name` | `text` | Display name |
 | `email` | `varchar(320)` | Optional email |
 | `loginMethod` | `varchar(64)` | Login provider/method |
-| `role` | `enum('user','editor','admin')` | Defaults to `user` |
+| `role` | `enum('user','editor','admin','super_admin')` | Defaults to `user` |
 | `createdAt` | `timestamp` | Defaults to current time |
 | `updatedAt` | `timestamp` | Auto-updates |
 | `lastSignedIn` | `timestamp` | Updated on login |
@@ -572,14 +582,15 @@ users (1) ───< siteContent.updatedBy
 users (1) ───< mediaAssets.uploadedBy
 ```
 
-Both foreign keys are declared in `database/ptrp.sql`. The Drizzle migration files create the same tables and columns; `database/ptrp.sql` is the recommended XAMPP import because it also declares the foreign keys.
+The complete foreign keys and indexes are declared in `database/full_database.sql`. `database/ptrp.sql` is a legacy schema-plus-seed export; use the clean `full_database.sql` and `initial_setup.sql` for new installations.
 
 ### Schema import vs. migrations
 
 **Recommended for XAMPP/shared hosting**
 
 ```bash
-mysql -u root -p < database/ptrp.sql
+mysql -u root -p < database/full_database.sql
+mysql -u root -p ptrp < database/initial_setup.sql
 ```
 
 **Drizzle path**
@@ -694,18 +705,22 @@ The separate Node/tRPC scaffold retains Manus OAuth support; it is not the authe
 | `user` | Authenticated account; no administrative access |
 | `editor` | Manage page layouts, page banners, media, and navigation |
 | `admin` | Manage all available modules, users, and user roles |
+| `super_admin` | Full administrator access; sole role permitted to create or manage other super administrators |
 
 The session cookie is `HttpOnly`, `SameSite=Lax`, scoped to the base path, and marked `Secure` when served over HTTPS. Role changes are enforced server-side, not only hidden in the UI.
 
-### First administrator setup
+### Initial super administrator setup
 
-The SQL import does not create an administrator or install a shared default password. Register the intended administrator account normally, then promote that account using a trusted database session:
+The SQL import does not create an administrator or install a shared default
+password. Follow [the database setup guide](database/README.md#initial-super-administrator)
+to run the CLI-only initializer with credentials entered at runtime. It hashes
+new passwords with PHP `password_hash()`, never prints them, and preserves an
+existing matching account's password. After successful setup, sign in at
+`/portal`; the account is routed to `/admin`.
 
-```sql
-UPDATE users SET role = 'admin' WHERE email = 'your-admin@example.com';
-```
-
-Replace the example address with the exact account you control and verify the affected row before signing in to `/admin`. Email-based password recovery is disabled until a verified email-delivery service is configured; an administrator can reset an account password from the protected user-management screen.
+Email-based password recovery is disabled until a verified email-delivery
+service is configured; an administrator can reset a non-super-administrator
+account password from the protected user-management screen.
 
 Password recovery endpoints return an explicit unavailable response until email delivery is implemented; reset tokens are never returned to the browser.
 
@@ -731,7 +746,7 @@ Render does not offer a managed MySQL database. The Blueprint uses a self-manage
 
 1. Provision PHP 8.1+ with `pdo_mysql`, `fileinfo`, `mbstring`, and `allow_url_fopen`.
 2. Create a MySQL database and a least-privilege application user.
-3. Import `database/ptrp.sql`.
+3. Import `database/full_database.sql` and `database/initial_setup.sql`.
 4. Build with the correct base path:
    ```bash
    pnpm install --frozen-lockfile
@@ -759,7 +774,7 @@ The frontend, PHP `base_path`, and `.htaccess` rewrite base are all aligned to `
 
 1. Create the database with `utf8mb4` and `utf8mb4_unicode_ci`.
 2. Create a dedicated user with access only to `ptrp`; do not use `root`.
-3. Import `database/ptrp.sql` from a trusted machine.
+3. Import `database/full_database.sql` and `database/initial_setup.sql` from a trusted machine.
 4. Restrict network access to the application server's IP or private network.
 5. Use a strong password and store it only in `config.php` or the platform's secret manager.
 6. Prefer a private network or TLS. The PHP `database()` helper builds a plain PDO DSN without explicit TLS attributes; if your provider requires TLS, extend the PDO options (`PDO::MYSQL_ATTR_SSL_*`) before connecting over the public internet.

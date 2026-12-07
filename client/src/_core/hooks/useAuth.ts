@@ -8,7 +8,7 @@ export type AuthUser = {
   name: string | null;
   username?: string | null;
   email: string | null;
-  role: "user" | "editor" | "admin";
+  role: "user" | "editor" | "admin" | "super_admin";
   lastSignedIn?: string;
   createdAt?: string;
 };
@@ -24,7 +24,7 @@ function isAuthUser(user: unknown): user is AuthUser {
     !("email" in user) ||
     (typeof user.email !== "string" && user.email !== null) ||
     !("role" in user) ||
-    (user.role !== "user" && user.role !== "editor" && user.role !== "admin")
+    (user.role !== "user" && user.role !== "editor" && user.role !== "admin" && user.role !== "super_admin")
   ) {
     return false;
   }
@@ -109,7 +109,7 @@ export function useAuth(options?: UseAuthOptions) {
 
   const state = useMemo(() => {
     const user = meQuery.data ?? null;
-    const isAdmin = user?.role === "admin";
+    const isAdmin = user?.role === "admin" || user?.role === "super_admin";
     const isEditor = user?.role === "editor";
     return {
       user,

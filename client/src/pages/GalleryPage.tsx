@@ -1,39 +1,82 @@
-import { useEffect, useState } from "react";
-import { ArrowUpRight, Camera, CheckCircle2, PlayCircle, ShieldCheck, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUpRight, Camera, CheckCircle2, ChevronLeft, ChevronRight, Maximize2, PlayCircle, ShieldCheck, X } from "lucide-react";
 import { Link } from "wouter";
+import { GlassPanel, PhotoBand } from "@/components/ptrp/DesignSystem";
+import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
 import { PageHero } from "@/components/ptrp/PageHero";
-import { SectionHeading } from "@/components/ptrp/SectionHeading";
-import { apiRequest } from "@/lib/api";
 import { PublicImage } from "@/components/ptrp/PublicImage";
+import { SectionHeading } from "@/components/ptrp/SectionHeading";
+import { buildYouTubeEmbedUrl, extractYouTubeId } from "@/components/ptrp/socialHelpers";
+import { apiRequest, queryKeys, useApiQuery } from "@/lib/api";
 import { galleryAlbums, galleryPhotos, galleryRules } from "@/data/ptrp";
 
-type Album = typeof galleryAlbums[number];
+type Album = (typeof galleryAlbums)[number];
 type GalleryPhoto = { src: string; alt: string };
 
 export default function GalleryPage() {
   const [activeAlbum, setActiveAlbum] = useState<Album | null>(null);
+  const [albumCategory, setAlbumCategory] = useState("All");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [apiPhotos, setApiPhotos] = useState<GalleryPhoto[] | null>(null);
+  const { data: socialGalleryRows } = useApiQuery<any[]>(queryKeys.socialPosts, "social/posts?section=gallery&limit=100");
+  const { data: settingsData } = useApiQuery<Record<string, string>>(queryKeys.publicSettings, "settings");
+  const pageSize = Math.max(8, Number(settingsData?.galleryPerPage || 12) || 12);
+  const [visiblePhotoCount, setVisiblePhotoCount] = useState(12);
+
+  useEffect(() => {
+    setVisiblePhotoCount(pageSize);
+  }, [pageSize]);
 
   useEffect(() => {
     let cancelled = false;
-    apiRequest<any[]>("gallery").then((items) => {
-      if (!Array.isArray(items)) throw new Error("The gallery API returned an invalid response.");
-      const photos = items
-        .filter((item) => item.mediaType === "image" && item.url)
-        .map((item) => ({ src: String(item.url), alt: String(item.caption || item.title || "PTRP community photo") }));
-      if (!cancelled && photos.length) setApiPhotos(photos);
-    }).catch((error) => {
-      console.error("Gallery API error", error);
-    });
-    return () => { cancelled = true; };
+    apiRequest<any[]>("gallery")
+      .then((items) => {
+        if (!Array.isArray(items)) throw new Error("The gallery API returned an invalid response.");
+        const photos = items
+          .filter((item) => item.mediaType === "image" && item.url)
+          .map((item) => ({ src: String(item.url), alt: String(item.caption || item.title || "PTRP community photo") }));
+        if (!cancelled && photos.length) setApiPhotos(photos);
+      })
+      .catch((error) => {
+        console.error("Gallery API error", error);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const photos = apiPhotos ?? galleryPhotos;
+  const photos = useMemo(() => {
+    const socialPhotos: GalleryPhoto[] = (socialGalleryRows ?? [])
+      .filter((r) => (r.thumbnailUrl || r.mediaUrl) && r.mediaType !== "video")
+      .map((r) => ({
+        src: String(r.mediaUrl || r.thumbnailUrl),
+        alt: String(r.title || r.message || r.attribution || "Verified PTRP photograph"),
+      }));
+    const combined = [...(apiPhotos ?? []), ...socialPhotos, ...galleryPhotos];
+    const seen = new Set<string>();
+    return combined.filter((p) => {
+      if (seen.has(p.src)) return false;
+      seen.add(p.src);
+      return true;
+    });
+  }, [apiPhotos, socialGalleryRows]);
+
+  const albumCategories = useMemo(
+    () => ["All", ...Array.from(new Set(galleryAlbums.map((a) => a.category)))],
+    [],
+  );
+  const visibleAlbums = useMemo(
+    () => galleryAlbums.filter((a) => albumCategory === "All" || a.category === albumCategory),
+    [albumCategory],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setActiveAlbum(null); setLightboxIndex(null); }
+      if (event.key === "Escape") {
+        setActiveAlbum(null);
+        setLightboxIndex(null);
+      }
       if (lightboxIndex !== null) {
         if (event.key === "ArrowRight") setLightboxIndex((i) => (i! + 1) % photos.length);
         if (event.key === "ArrowLeft") setLightboxIndex((i) => (i! - 1 + photos.length) % photos.length);
@@ -43,99 +86,394 @@ export default function GalleryPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxIndex, photos.length]);
 
-  return <main>
-    <PageHero
-      eyebrow="Gallery"
-      title="Our Journey in Pictures and Videos"
-      description="From graduation and commissioning to the residency at both host colleges, model school practice, training, and alumni events — explore the story of PTRP and the network it created."
-      image="/gallery/gallery-01.jpg"
-      imageAlt="PTRP gallery - community moments in pictures and videos"
-      imageCredit="Photo: MINEDUC · PTR Alumni Network"
-    >
-      <Link href="#albums" className="button-primary">Browse albums <ArrowUpRight className="size-4" /></Link>
-      <Link href="/contact" className="button-ghost-light">Contribute media</Link>
-    </PageHero>
+  return (
+    <main>
+      <PageHero
+        eyebrow="Photo & Video Gallery"
+        title="Our Journey in Pictures and Videos"
+        description="From pilot launch and residency sessions at TTC Save and TTC de la Salle Byumba to model school teaching and commissioning in Kigali — explore the visual record of PTRP."
+        meta={`${photos.length} Approved Photographs · 7 Curated Albums`}
+        icon={Camera}
+      >
+        <a href="#albums" className="button-primary">
+          Browse Albums <ArrowUpRight className="size-4" />
+        </a>
+        <a href="#photos" className="button-ghost-light">
+          Community Photographs
+        </a>
+      </PageHero>
 
-    <section id="albums" className="scroll-mt-24 bg-white py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Albums" title="A visual record of the residency year and beyond." body="Select an album to view its description and available media. Where a photo or video is not yet available, the album remains a placeholder for approved contributions." />
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {galleryAlbums.map((album, index) => <button key={album.title} type="button" onClick={() => setActiveAlbum(album)} className={`group flex flex-col overflow-hidden border border-[#dce8ed] bg-white text-left transition-shadow hover:shadow-lg ${index === 0 ? "lg:col-span-2" : ""}`}>
-            <div className={`relative w-full overflow-hidden bg-gradient-to-br ${album.gradient} ${index === 0 ? "aspect-[16/9]" : "aspect-[4/3]"}`}>
-              {album.image && <PublicImage src={album.image} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />}
-              {album.videoUrl && <PlayCircle className="absolute right-4 top-4 size-6 text-white drop-shadow" />}
-            </div>
-            <div className="flex flex-1 flex-col p-5">
-              <span className="text-[0.6rem] font-extrabold uppercase tracking-[0.12em] text-[#0098d9]">{album.date}</span>
-              <h2 className={`mt-2 font-extrabold leading-tight tracking-[-0.04em] text-[#0b2347] ${index === 0 ? "text-2xl sm:text-3xl" : "text-lg"}`}>{album.title}</h2>
-              <p className="mt-2 max-w-md text-[0.72rem] leading-5 text-[#4b5563]">{album.body}</p>
-              <span className="mt-auto inline-flex items-center gap-2 pt-4 text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]">Open album <ArrowUpRight className="size-3.5" /></span>
-            </div>
-          </button>)}
+      {/* Curated Albums */}
+      <section id="albums" className="scroll-mt-24 bg-[#f5f9fc] py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            eyebrow="Curated Albums"
+            title="A visual record of the residency year and beyond."
+            body="Select any album to inspect full details or watch embedded community media. Albums without verified photographs remain reserved for administrator-approved submissions."
+          />
+
+          <div className="mt-8 flex flex-wrap gap-2">
+            {albumCategories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setAlbumCategory(cat)}
+                className={`rounded-xl border px-3.5 py-2 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                  albumCategory === cat
+                    ? "border-[#0098d9] bg-gradient-to-r from-[#0098d9] to-[#0284c7] text-white shadow-sm"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-[#0098d9]/50 hover:text-[#0284c7]"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {visibleAlbums.map((album, index) => (
+              <button
+                key={album.title}
+                type="button"
+                onClick={() => setActiveAlbum(album)}
+                className={`surface-card glass-card-hover group flex flex-col overflow-hidden text-left ${
+                  index === 0 ? "sm:col-span-2 lg:col-span-2" : ""
+                }`}
+              >
+                <div
+                  className={`media-frame w-full bg-gradient-to-br ${album.gradient} ${
+                    index === 0 ? "aspect-[16/9]" : "aspect-[4/3]"
+                  }`}
+                >
+                  {album.image ? (
+                    <PublicImage
+                      src={album.image}
+                      alt={album.title}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center">
+                      <Camera className="size-10 text-white/50" />
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-1 flex-col p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[0.65rem] font-extrabold uppercase tracking-wider">
+                    <span className="rounded-full bg-[#0098d9]/10 px-2.5 py-0.5 text-[#0284c7]">
+                      {album.date}
+                    </span>
+                    {album.videoUrl && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-rose-700">
+                        <PlayCircle className="size-3.5" /> Video
+                      </span>
+                    )}
+                  </div>
+                  <h2
+                    className={`font-display mt-3 font-extrabold leading-snug text-[#0b2347] group-hover:text-[#0284c7] ${
+                      index === 0 ? "text-xl sm:text-2xl" : "text-lg"
+                    }`}
+                  >
+                    {album.title}
+                  </h2>
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-[#52677d]">{album.body}</p>
+                  <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">
+                    Open Album <ArrowUpRight className="size-3.5" />
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+          <p className="mt-5 text-xs text-slate-500">
+            Launch and residency photographs are credited to MINEDUC, REB, and IEE / PTRP. Additional albums grow through approved alumni submissions.
+          </p>
         </div>
-        <p className="mt-5 text-[0.68rem] leading-6 text-[#7b8da2]">Launch and residency photographs are credited to MINEDUC. Additional albums will be populated through approved alumni submissions.</p>
-      </div>
-    </section>
+      </section>
 
-    <section id="photos" className="scroll-mt-24 bg-[#f6fafb] py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Community photos" title="Moments from the network." body="Approved photographs from PTRP events, residencies, and alumni gatherings. Click any photo to view it larger." />
-        <div className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {photos.map((photo, index) => (
-            <button key={photo.src} type="button" onClick={() => setLightboxIndex(index)} className="group relative aspect-square overflow-hidden border border-[#dce8ed] bg-white" aria-label={`View photo ${index + 1}`}>
-              <PublicImage src={photo.src} alt={photo.alt} className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
+      {/* Community Photo Grid */}
+      <section id="photos" className="scroll-mt-24 bg-white py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading
+            eyebrow="Community Photographs"
+            title="Moments from the PTRP cohort."
+            body="Select any photograph to open the full-resolution accessible viewer with keyboard arrow navigation."
+          />
+
+          <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {photos.slice(0, visiblePhotoCount).map((photo, index) => (
+              <div
+                key={`${photo.src}-${index}`}
+                className="surface-card glass-card-hover group flex flex-col overflow-visible p-2.5 text-left"
+              >
+                <HoverPreviewImage
+                  src={photo.src}
+                  alt={photo.alt}
+                  aspectClassName="aspect-[4/3]"
+                  objectPosition="center 30%"
+                  onOpenFull={() => setLightboxIndex(index)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(index)}
+                  aria-label={`View photo ${index + 1}: ${photo.alt}`}
+                  className="mt-2 flex flex-1 items-start justify-between gap-2.5 px-2 pb-2 pt-1 text-left"
+                >
+                  <p className="line-clamp-2 text-xs font-semibold leading-relaxed text-[#0b2347] group-hover:text-[#0284c7]">{photo.alt}</p>
+                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#0098d9]/10 text-[#0284c7] transition group-hover:bg-[#0284c7] group-hover:text-white">
+                    <Maximize2 className="size-3.5" />
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {photos.length > visiblePhotoCount && (
+            <div className="mt-10 flex flex-col items-center gap-2">
+              <p className="text-xs font-semibold text-slate-500">
+                Showing {Math.min(visiblePhotoCount, photos.length)} of {photos.length} approved photographs
+              </p>
+              <button
+                type="button"
+                onClick={() => setVisiblePhotoCount((c) => c + pageSize)}
+                className="button-primary text-xs"
+              >
+                Load More Photographs <ArrowUpRight className="size-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Media Submission & Consent Guidelines */}
+      <PhotoBand image="storage/ptrp-residents-1.jpg" objectPosition="center 30%" overlay="navy" className="py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
+            <div>
+              <SectionHeading
+                light
+                eyebrow="Contribute Media"
+                title="Add your part of the PTRP story."
+                body="Alumni and mentors can share photographs or videos with a title, date, and school. Every submission undergoes administrator review before publication."
+              />
+              <div className="mt-8 space-y-3.5">
+                {[
+                  {
+                    step: "01",
+                    title: "Prepare your media",
+                    body: "Select clear photographs or videos you have permission to share, with school and date details.",
+                  },
+                  {
+                    step: "02",
+                    title: "Submit for review",
+                    body: "Share through the network contact channel or authorized workspace.",
+                  },
+                  {
+                    step: "03",
+                    title: "Administrator approval",
+                    body: "Administrators verify consent, context, and attribution before publishing.",
+                  },
+                ].map((item) => (
+                  <div key={item.step} className="glass-panel-dark flex items-start gap-4 p-4 sm:p-5">
+                    <span className="tabular-nums flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#0098d9] text-xs font-extrabold text-white">
+                      {item.step}
+                    </span>
+                    <div>
+                      <h3 className="font-display text-sm font-extrabold text-white">{item.title}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-200/85">{item.body}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="glass-panel-dark p-7 sm:p-9">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="glass-pill">Safeguarding &amp; Consent</span>
+                  <h2 className="font-display mt-4 text-2xl font-extrabold text-white">
+                    Media standards that protect everyone.
+                  </h2>
+                </div>
+                <ShieldCheck className="size-9 shrink-0 text-[#7dd3fc]" />
+              </div>
+              <ul className="mt-6 space-y-3.5">
+                {galleryRules.map((rule) => (
+                  <li key={rule} className="flex items-start gap-3 text-sm leading-relaxed text-slate-200/90">
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#38bdf8]" />
+                    {rule}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/contact" className="button-primary mt-8">
+                Submit Media <ArrowUpRight className="size-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </PhotoBand>
+
+      {/* Accessible Lightbox Modal */}
+      <AnimatePresence>
+        {lightboxIndex !== null && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#040e21]/92 p-4 backdrop-blur-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo viewer"
+            onClick={() => setLightboxIndex(null)}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              className="absolute right-5 top-5 z-10 flex size-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:border-[#7dd3fc] hover:bg-white/20"
+              aria-label="Close photo"
+            >
+              <X className="size-5" />
             </button>
-          ))}
-        </div>
-      </div>
-    </section>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIndex((i) => (i! - 1 + photos.length) % photos.length);
+              }}
+              className="absolute left-4 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:border-[#7dd3fc] hover:bg-white/20 sm:left-6"
+              aria-label="Previous photo"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIndex((i) => (i! + 1) % photos.length);
+              }}
+              className="absolute right-4 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:border-[#7dd3fc] hover:bg-white/20 sm:right-6"
+              aria-label="Next photo"
+            >
+              <ChevronRight className="size-5" />
+            </button>
 
-    {lightboxIndex !== null && (
-      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#071935]/90 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={() => setLightboxIndex(null)}>
-        <button type="button" onClick={() => setLightboxIndex(null)} className="absolute right-4 top-4 z-10 flex size-10 items-center justify-center border border-white/20 bg-white/10 text-white hover:bg-white/20" aria-label="Close photo"><X className="size-5" /></button>
-        <button type="button" onClick={(e) => { e.stopPropagation(); setLightboxIndex((i) => (i! - 1 + photos.length) % photos.length); }} className="absolute left-4 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-white/10 text-white hover:bg-white/20" aria-label="Previous photo">‹</button>
-        <button type="button" onClick={(e) => { e.stopPropagation(); setLightboxIndex((i) => (i! + 1) % photos.length); }} className="absolute right-4 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-white/10 text-white hover:bg-white/20" aria-label="Next photo">›</button>
-        <div onClick={(event) => event.stopPropagation()}>
-          <PublicImage src={photos[lightboxIndex].src} alt={photos[lightboxIndex].alt} className="max-h-[85vh] max-w-[90vw] object-contain shadow-2xl" />
-        </div>
-        <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[0.7rem] font-bold uppercase tracking-[0.1em] text-white/60">{lightboxIndex + 1} / {photos.length}</p>
-      </div>
-    )}
-
-    <section className="bg-[#f6fafb] py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-10 lg:grid-cols-[1fr_1fr]">
-          <div>
-            <SectionHeading eyebrow="How alumni contribute" title="Add your part of the story." body="Members upload photos and videos with a title, date, and school. An administrator reviews every submission before anything is published." />
-            <div className="mt-8 space-y-4">
-              {[
-                { step: "01", title: "Prepare your media", body: "Choose a photo or video you have permission to share. Include a title, date, and school." },
-                { step: "02", title: "Submit for review", body: "Send the media to the network through the contact page or the member portal." },
-                { step: "03", title: "Admin approval", body: "An administrator checks consent, context, and quality before publishing." },
-              ].map((item) => <div key={item.step} className="flex items-start gap-4 border border-[#e2eef0] bg-white p-5"><span className="flex size-9 shrink-0 items-center justify-center bg-[#0098d9] text-[0.66rem] font-extrabold text-white">{item.step}</span><div><h3 className="text-sm font-extrabold text-[#0b2347]">{item.title}</h3><p className="mt-1 text-sm leading-6 text-[#4b5563]">{item.body}</p></div></div>)}
+            <div className="flex max-w-[90vw] flex-col items-center gap-3" onClick={(event) => event.stopPropagation()}>
+              <PublicImage
+                src={photos[lightboxIndex].src}
+                alt={photos[lightboxIndex].alt}
+                className="max-h-[80vh] max-w-[88vw] rounded-2xl border border-white/15 object-contain shadow-2xl"
+              />
+              <div className="glass-panel-dark flex items-center gap-4 rounded-full px-5 py-2 text-xs text-slate-200">
+                <span className="font-medium">{photos[lightboxIndex].alt}</span>
+                <span className="tabular-nums font-extrabold text-[#7dd3fc]">
+                  {lightboxIndex + 1} / {photos.length}
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="border border-[#dce8ed] bg-[#0b2347] p-7 text-white sm:p-9">
-            <div className="flex items-start justify-between gap-4"><div><p className="eyebrow text-[#38bdf8]">Before you upload</p><h2 className="mt-4 text-2xl font-extrabold tracking-[-0.04em]">Media rules that protect everyone.</h2></div><ShieldCheck className="size-9 shrink-0 text-[#38bdf8]" /></div>
-            <ul className="mt-7 space-y-4">{galleryRules.map((rule) => <li key={rule} className="flex items-start gap-3 text-sm leading-6 text-white/65"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#38bdf8]" />{rule}</li>)}</ul>
-            <Link href="/contact" className="mt-8 inline-flex items-center gap-2 border border-[#38bdf8] bg-[#0098d9] px-4 py-2.5 text-[0.68rem] font-extrabold uppercase tracking-[0.1em] text-white">Submit media <ArrowUpRight className="size-4" /></Link>
-          </div>
-        </div>
-      </div>
-    </section>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-    {activeAlbum && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#071935]/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={`${activeAlbum.title} album`} onClick={() => setActiveAlbum(null)}>
-      <div className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto border border-white/15 bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
-        <button type="button" onClick={() => setActiveAlbum(null)} className="absolute right-4 top-4 z-10 flex size-10 items-center justify-center border border-[#d1d5db] bg-white text-[#0b2347] hover:border-[#0098d9] hover:text-[#0098d9]" aria-label="Close album"><X className="size-5" /></button>
-        {activeAlbum.videoUrl ? <div className="social-video-frame"><iframe src="https://www.youtube.com/embed/kDFHWe75e-I?rel=0" title={activeAlbum.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div> : activeAlbum.image ? <PublicImage src={activeAlbum.image} alt={activeAlbum.title} className="aspect-[16/10] w-full object-contain" /> : <div className={`flex aspect-[16/10] items-center justify-center bg-gradient-to-br ${activeAlbum.gradient}`}><Camera className="size-14 text-white/60" /></div>}
-        <div className="p-6 sm:p-8">
-          <div className="flex flex-wrap items-center gap-3 text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]"><span>{activeAlbum.date}</span>{activeAlbum.credit && <span className="text-[#8a9bab]">{activeAlbum.credit}</span>}</div>
-          <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.045em] text-[#0b2347]">{activeAlbum.title}</h2>
-          <p className="mt-4 text-sm leading-7 text-[#4b5563]">{activeAlbum.body}</p>
-          {activeAlbum.videoUrl && <a href={activeAlbum.videoUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 text-[0.7rem] font-extrabold uppercase tracking-[0.1em] text-[#0098d9]">Open on YouTube <ArrowUpRight className="size-4" /></a>}
-          <div className="mt-7 border-t border-[#e2eef0] pt-5"><Link href="/contact" className="button-primary" onClick={() => setActiveAlbum(null)}>Contribute to this album <ArrowUpRight className="size-4" /></Link></div>
-        </div>
-      </div>
-    </div>}
-  </main>;
+      {/* Album Detail Modal */}
+      <AnimatePresence>
+        {activeAlbum && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[85] flex items-center justify-center bg-[#040e21]/85 p-4 backdrop-blur-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${activeAlbum.title} album`}
+            onClick={() => setActiveAlbum(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/80 bg-white shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveAlbum(null)}
+                className="absolute right-4 top-4 z-10 flex size-10 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-[#0b2347] shadow-sm backdrop-blur-md transition hover:border-[#0098d9] hover:text-[#0284c7]"
+                aria-label="Close album"
+              >
+                <X className="size-5" />
+              </button>
+              {activeAlbum.videoUrl ? (
+                <div className="social-video-frame aspect-video w-full">
+                  <iframe
+                    src={buildYouTubeEmbedUrl(extractYouTubeId(activeAlbum.videoUrl) || "kDFHWe75e-I")}
+                    title={activeAlbum.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                  />
+                </div>
+              ) : activeAlbum.image ? (
+                <div className="bg-[#06142e]">
+                  <PublicImage src={activeAlbum.image} alt={activeAlbum.title} className="aspect-[16/10] w-full object-contain" />
+                </div>
+              ) : (
+                <div className={`flex aspect-[16/10] items-center justify-center bg-gradient-to-br ${activeAlbum.gradient}`}>
+                  <Camera className="size-14 text-white/60" />
+                </div>
+              )}
+              <div className="p-6 sm:p-8">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">
+                  <span>{activeAlbum.category}</span>
+                  <span className="text-slate-400">· {activeAlbum.location} · {activeAlbum.date}</span>
+                  {activeAlbum.credit && <span className="text-slate-400">· {activeAlbum.credit}</span>}
+                </div>
+                <h2 className="font-display mt-2.5 text-2xl font-extrabold text-[#0b2347] sm:text-3xl">
+                  {activeAlbum.title}
+                </h2>
+                <p className="mt-3 text-sm leading-7 text-[#475b70]">{activeAlbum.body}</p>
+                {activeAlbum.albumPhotos && activeAlbum.albumPhotos.length > 0 && (
+                  <div className="mt-5">
+                    <p className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                      Photographs in this Album ({activeAlbum.albumPhotos.length})
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {activeAlbum.albumPhotos.map((ap) => {
+                        const lbIdx = photos.findIndex((p) => p.src === ap.src);
+                        return (
+                          <button
+                            key={ap.src}
+                            type="button"
+                            onClick={() => {
+                              setActiveAlbum(null);
+                              if (lbIdx >= 0) setLightboxIndex(lbIdx);
+                            }}
+                            className="media-frame aspect-[4/3] overflow-hidden rounded-xl border border-slate-200 bg-[#06142e]"
+                          >
+                            <PublicImage src={ap.src} alt={ap.alt} className="h-full w-full object-cover" loading="lazy" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-200/80 pt-5">
+                  <Link href="/contact" className="button-primary text-xs" onClick={() => setActiveAlbum(null)}>
+                    Contribute to Album <ArrowUpRight className="size-4" />
+                  </Link>
+                  <Link href="/videos" className="button-secondary text-xs" onClick={() => setActiveAlbum(null)}>
+                    Full Video Archive <PlayCircle className="size-4" />
+                  </Link>
+                  {activeAlbum.videoUrl && (
+                    <a href={activeAlbum.videoUrl} target="_blank" rel="noreferrer" className="button-secondary text-xs">
+                      Open on YouTube <ArrowUpRight className="size-4" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
+  );
 }

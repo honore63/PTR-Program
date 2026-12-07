@@ -1,6 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { lazy, Suspense, useEffect } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Redirect, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -14,6 +15,8 @@ import { CmsPageRenderer, parseCmsPageLayout } from "./components/ptrp/CmsPageRe
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AlumniPage = lazy(() => import("./pages/AlumniPage"));
+const BestPracticeDetailPage = lazy(() => import("./pages/BestPracticeDetailPage"));
+const BestPracticesLibraryPage = lazy(() => import("./pages/BestPracticesLibraryPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const GalleryPage = lazy(() => import("./pages/GalleryPage"));
 const Home = lazy(() => import("./pages/Home"));
@@ -25,8 +28,10 @@ const ProgramTeamPage = lazy(() => import("./pages/ProgramTeamPage"));
 const ResidentTeacherDetail = lazy(() => import("./pages/ResidentTeacherDetail"));
 const ResidentTeacherRegistration = lazy(() => import("./pages/ResidentTeacherRegistration"));
 const ResidentsDirectory = lazy(() => import("./pages/ResidentsDirectory"));
+const ResidentsPortalPage = lazy(() => import("./pages/ResidentsPortalPage"));
 const ResourcesPage = lazy(() => import("./pages/ResourcesPage"));
 const SchoolsPage = lazy(() => import("./pages/SchoolsPage"));
+const VideosPage = lazy(() => import("./pages/VideosPage"));
 
 const pageTitles: Record<string, string> = {
   "/": `${brand.name} — ${brand.subtitle}`,
@@ -35,17 +40,50 @@ const pageTitles: Record<string, string> = {
   "/impact": "Impact",
   "/news": "News & Activities",
   "/gallery": "Gallery",
+  "/videos": "Videos & Stories",
   "/alumni": "Alumni Directory",
   "/resources": "Resources",
+  "/practices": "Best Practices Library",
   "/partners": "Partners",
   "/contact": "Join & Contact",
   "/team": "Program Team",
   "/residents": "Resident Teachers",
   "/register-resident": "Register Resident Teacher",
+  "/resident-portal": "Residents Portal",
   "/portal": "Portal Login",
   "/admin": "Administrator Workspace",
   "/404": "Page Not Found",
 };
+
+const LANG_STORAGE_KEY = "ptrp-language";
+
+function readInitialLanguage(): Language {
+  if (typeof window === "undefined") return "en";
+  try {
+    const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (stored === "en" || stored === "rw" || stored === "fr") return stored;
+  } catch {
+    /* ignore storage restrictions */
+  }
+  return "en";
+}
+
+function RouteFallbackSkeleton() {
+  return (
+    <div className="min-h-[65vh] bg-[#f5f9fc]" aria-busy="true" aria-label="Loading page content">
+      <div className="h-[320px] w-full animate-pulse bg-gradient-to-r from-[#06142e] via-[#0b2347] to-[#0f335e]" />
+      <div className="mx-auto max-w-[1400px] px-5 py-12 md:px-8 lg:px-12">
+        <div className="h-4 w-40 animate-pulse rounded-full bg-slate-200" />
+        <div className="mt-4 h-9 w-80 max-w-full animate-pulse rounded-xl bg-slate-200" />
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-48 animate-pulse rounded-2xl border border-slate-200/80 bg-white/80 p-6" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function PageMeta({ language }: { language: Language }) {
   const [location] = useLocation();
@@ -70,11 +108,11 @@ function PageMeta({ language }: { language: Language }) {
       : meta?.description ?? "The official digital community for the Primary Teacher Residency Program (PTRP) in Rwanda.";
     const resolvedDescription = settings.metaDescription || cmsPage?.summary || description;
     document.title = title;
-    document.documentElement.lang = "en";
+    document.documentElement.lang = language === "fr" ? "fr" : language === "rw" ? "rw" : "en";
 
     const robots = document.querySelector('meta[name="robots"]') ?? document.createElement("meta");
     robots.setAttribute("name", "robots");
-    robots.setAttribute("content", location === "/portal" || location === "/admin" ? "noindex,nofollow" : "index,follow");
+    robots.setAttribute("content", location === "/portal" || location === "/admin" || location === "/resident-portal" ? "noindex,nofollow" : "index,follow");
     document.head.appendChild(robots);
 
     const descriptionTag = document.querySelector('meta[name="description"]') ?? document.createElement("meta");
@@ -98,36 +136,53 @@ function PageMeta({ language }: { language: Language }) {
       tag.setAttribute("content", content);
       document.head.appendChild(tag);
     }
-  }, [cmsPage?.summary, cmsPage?.title, location, settings.metaDescription, settings.metaTitle, settings.siteName]);
+  }, [cmsPage?.summary, cmsPage?.title, language, location, settings.metaDescription, settings.metaTitle, settings.siteName]);
   return null;
 }
 
 function Router({ language }: { language: Language }) {
-  return <Suspense fallback={<div className="min-h-[40vh] bg-white" aria-busy="true" />}>
-    <Switch>
-      <Route path="/"><CmsPageRoute slug="home" fallback={<Home language={language} />} /></Route>
-      <Route path="/about"><CmsPageRoute slug="about" fallback={<AboutPage />} /></Route>
-      <Route path="/network"><CmsPageRoute slug="network" fallback={<SchoolsPage />} /></Route>
-      <Route path="/impact"><CmsPageRoute slug="impact" fallback={<ImpactPage />} /></Route>
-      <Route path="/news"><CmsPageRoute slug="news" fallback={<NewsPage />} /></Route>
-      <Route path="/gallery"><CmsPageRoute slug="gallery" fallback={<GalleryPage />} /></Route>
-      <Route path="/alumni"><CmsPageRoute slug="alumni" fallback={<AlumniPage />} /></Route>
-      <Route path="/resources"><CmsPageRoute slug="resources" fallback={<ResourcesPage />} /></Route>
-      <Route path="/partners"><CmsPageRoute slug="partners" fallback={<PartnersPage />} /></Route>
-      <Route path="/contact"><CmsPageRoute slug="contact" fallback={<ContactPage />} /></Route>
-      <Route path="/team"><CmsPageRoute slug="team" fallback={<ProgramTeamPage />} /></Route>
-      <Route path="/residents"><CmsPageRoute slug="residents" fallback={<ResidentsDirectory />} /></Route>
-      <Route path="/register-resident"><CmsPageRoute slug="register-resident" fallback={<ResidentTeacherRegistration />} /></Route>
-      <Route path="/resident-teacher/:id"><ResidentTeacherDetail /></Route>
-      <Route path="/activities"><Redirect to="/news" /></Route>
-      <Route path="/practices"><Redirect to="/resources" /></Route>
-      <Route path="/portal"><Portal language={language} /></Route>
-      <Route path="/admin"><AdminDashboard /></Route>
-      <Route path="/404"><NotFound language={language} /></Route>
-      <Route path="/:slug">{(params) => <CmsPageRoute slug={params.slug} fallback={<NotFound language={language} />} />}</Route>
-      <Route><NotFound language={language} /></Route>
-    </Switch>
-  </Suspense>;
+  const [location] = useLocation();
+  const reduceMotion = useReducedMotion();
+  return (
+    <Suspense fallback={<RouteFallbackSkeleton />}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location}
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
+        >
+          <Switch location={location}>
+            <Route path="/"><CmsPageRoute slug="home" fallback={<Home language={language} />} /></Route>
+            <Route path="/about"><CmsPageRoute slug="about" fallback={<AboutPage />} /></Route>
+            <Route path="/network"><CmsPageRoute slug="network" fallback={<SchoolsPage />} /></Route>
+            <Route path="/impact"><CmsPageRoute slug="impact" fallback={<ImpactPage />} /></Route>
+            <Route path="/news"><CmsPageRoute slug="news" fallback={<NewsPage />} /></Route>
+            <Route path="/gallery"><CmsPageRoute slug="gallery" fallback={<GalleryPage />} /></Route>
+            <Route path="/videos"><CmsPageRoute slug="videos" fallback={<VideosPage />} /></Route>
+            <Route path="/alumni"><CmsPageRoute slug="alumni" fallback={<AlumniPage />} /></Route>
+            <Route path="/resources"><CmsPageRoute slug="resources" fallback={<ResourcesPage />} /></Route>
+            <Route path="/partners"><CmsPageRoute slug="partners" fallback={<PartnersPage />} /></Route>
+            <Route path="/contact"><CmsPageRoute slug="contact" fallback={<ContactPage />} /></Route>
+            <Route path="/team"><CmsPageRoute slug="team" fallback={<ProgramTeamPage />} /></Route>
+            <Route path="/residents"><CmsPageRoute slug="residents" fallback={<ResidentsDirectory />} /></Route>
+            <Route path="/register-resident"><CmsPageRoute slug="register-resident" fallback={<ResidentTeacherRegistration />} /></Route>
+            <Route path="/resident-teacher/:id"><ResidentTeacherDetail /></Route>
+            <Route path="/activities"><Redirect to="/news" /></Route>
+            <Route path="/practices"><CmsPageRoute slug="practices" fallback={<BestPracticesLibraryPage />} /></Route>
+            <Route path="/practices/:id"><BestPracticeDetailPage /></Route>
+            <Route path="/resident-portal"><ResidentsPortalPage /></Route>
+            <Route path="/portal"><Portal language={language} /></Route>
+            <Route path="/admin"><AdminDashboard /></Route>
+            <Route path="/404"><NotFound language={language} /></Route>
+            <Route path="/:slug">{(params) => <CmsPageRoute slug={params.slug} fallback={<NotFound language={language} />} />}</Route>
+            <Route><NotFound language={language} /></Route>
+          </Switch>
+        </motion.div>
+      </AnimatePresence>
+    </Suspense>
+  );
 }
 
 function CmsPageRoute({ slug, fallback }: { slug: string; fallback: React.ReactNode }) {
@@ -141,13 +196,24 @@ function CmsPageRoute({ slug, fallback }: { slug: string; fallback: React.ReactN
 
 function AppFrame() {
   const [location] = useLocation();
+  const [language, setLanguage] = useState<Language>(readInitialLanguage);
   const { data: settingsData } = useApiQuery<Record<string, string> | null>(queryKeys.publicSettings, "settings");
   const settings = settingsData ?? {};
-  const language: Language = "en";
   const isStandaloneRoute = location.startsWith("/admin") || location.startsWith("/portal");
+
+  const handleLanguageChange = (next: Language) => {
+    setLanguage(next);
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch {
+      /* ignore storage restrictions */
+    }
+  };
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location]);
+
   useEffect(() => {
     const primaryColor = settings.primaryColor;
     const accentColor = settings.accentColor;
@@ -161,11 +227,29 @@ function AppFrame() {
     apiRequest("analytics/page-views", { method: "POST", body: { path: trackedPath } }).catch(() => undefined);
   }, [trackedPath]);
 
-  return <><PageMeta language={language} />{!isStandaloneRoute && <SiteNav language={language} settings={settings} />}<Router language={language} />{!isStandaloneRoute && <SiteFooter language={language} settings={settings} />}</>;
+  return (
+    <>
+      <PageMeta language={language} />
+      {!isStandaloneRoute && <SiteNav language={language} onLanguageChange={handleLanguageChange} settings={settings} />}
+      <Router language={language} />
+      {!isStandaloneRoute && <SiteFooter language={language} onLanguageChange={handleLanguageChange} settings={settings} />}
+    </>
+  );
 }
 
 function App() {
-  return <ErrorBoundary><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}><ThemeProvider defaultTheme="light"><TooltipProvider><Toaster /><AppFrame /></TooltipProvider></ThemeProvider></WouterRouter></ErrorBoundary>;
+  return (
+    <ErrorBoundary>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <ThemeProvider defaultTheme="light">
+          <TooltipProvider>
+            <Toaster />
+            <AppFrame />
+          </TooltipProvider>
+        </ThemeProvider>
+      </WouterRouter>
+    </ErrorBoundary>
+  );
 }
 
 export default App;

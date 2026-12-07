@@ -11,7 +11,8 @@ services:
       - "127.0.0.1:3306:3306"
     volumes:
       - db_data:/var/lib/mysql
-      - ./database/ptrp.sql:/docker-entrypoint-initdb.d/01-ptrp.sql:ro
+      - ./database/full_database.sql:/docker-entrypoint-initdb.d/01-full-database.sql:ro
+      - ./database/initial_setup.sql:/docker-entrypoint-initdb.d/02-initial-setup.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 10s

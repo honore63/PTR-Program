@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   ArrowUpRight,
   AtSign,
   CheckCircle2,
@@ -12,15 +13,36 @@ import {
   Music2,
   Phone,
   Send,
-  Loader2,
   UsersRound,
   Youtube,
 } from "lucide-react";
 import { Link } from "wouter";
+import { toast } from "sonner";
+import { GlassPanel } from "@/components/ptrp/DesignSystem";
 import { PageHero } from "@/components/ptrp/PageHero";
 import { SectionHeading } from "@/components/ptrp/SectionHeading";
 import { hostColleges, joinContent, socialLinks } from "@/data/ptrp";
 import { apiRequest } from "@/lib/api";
+import { A4DocumentShell, A4Page } from "@/components/ptrp/a4/A4DocumentShell";
+import {
+  A4DeclarationBox,
+  A4DocumentUploader,
+  A4FieldGrid,
+  A4Input,
+  A4PhotoUpload,
+  A4RepeatableTable,
+  A4Section,
+  A4Select,
+  A4SignatureField,
+  A4Textarea,
+} from "@/components/ptrp/a4/A4Fields";
+import {
+  clearLocalDraft,
+  generateClientReferenceNumber,
+  loadLocalDraft,
+  saveLocalDraft,
+} from "@/components/ptrp/a4/a4Helpers";
+import type { A4Attachment, A4FormStatus, A4PdfSpec, A4ViewMode } from "@/components/ptrp/a4/types";
 
 const PTRP_CONTACT_EMAIL = "ptrpresidenteachers100@gmail.com";
 
@@ -34,7 +56,10 @@ const socialIcons: Record<string, typeof AtSign> = {
   x: AtSign,
 };
 
-const initialForm = {
+type CareerRow = { institution: string; role: string; period: string };
+const emptyCareerRow = (): CareerRow => ({ institution: "", role: "", period: "" });
+
+const initialMembershipForm = {
   name: "",
   email: "",
   phone: "",
@@ -42,326 +67,985 @@ const initialForm = {
   school: "",
   district: "",
   year: "2024",
+  currentRole: "",
   bio: "",
+  photoUrl: "",
+  photoPreviewUrl: "",
+  signatureUrl: "",
+  signaturePreviewUrl: "",
+  careerRows: [emptyCareerRow()],
   consent: false,
+  website: "",
 };
 
-type FormState = typeof initialForm;
+const initialInquiryForm = {
+  name: "",
+  email: "",
+  phone: "",
+  organization: "",
+  category: "General Inquiry",
+  subject: "",
+  message: "",
+  website: "",
+};
 
 export default function ContactPage() {
-  const [form, setForm] = useState<FormState>(initialForm);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [sent, setSent] = useState(false);
-  const [contactForm, setContactForm] = useState({ name: "", email: "", subject: "", message: "", website: "" });
+  const issuedDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  // ---------- Form 1: Direct Message A4 Document ----------
+  const [contactForm, setContactForm] = useState(initialInquiryForm);
+  const [contactErrors, setContactErrors] = useState<Record<string, string>>({});
+  const [contactAttachments, setContactAttachments] = useState<A4Attachment[]>([]);
+  const [contactRef, setContactRef] = useState(() => generateClientReferenceNumber("INQ"));
+  const [contactMode, setContactMode] = useState<A4ViewMode>("edit");
+  const [contactStatus, setContactStatus] = useState<A4FormStatus>("draft");
+  const [contactSavedAt, setContactSavedAt] = useState<string | null>(null);
   const [submissionKey, setSubmissionKey] = useState(() => window.crypto.randomUUID());
   const [sendingMessage, setSendingMessage] = useState(false);
-  const [contactFeedback, setContactFeedback] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
+  const [contactFeedback, setContactFeedback] = useState<{
+    type: "success" | "error" | "info";
+    text: string;
+    referenceNumber?: string;
+  } | null>(null);
+
+  // ---------- Form 2: Alumni Membership A4 Document ----------
+  const [memberForm, setMemberForm] = useState(initialMembershipForm);
+  const [memberErrors, setMemberErrors] = useState<Record<string, string>>({});
+  const [memberAttachments, setMemberAttachments] = useState<A4Attachment[]>([]);
+  const [memberRef, setMemberRef] = useState(() => generateClientReferenceNumber("ALM"));
+  const [memberToken, setMemberToken] = useState<string | null>(null);
+  const [memberMode, setMemberMode] = useState<A4ViewMode>("edit");
+  const [memberStatus, setMemberStatus] = useState<A4FormStatus>("draft");
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberShowAll, setMemberShowAll] = useState(false);
+  const [memberSavedAt, setMemberSavedAt] = useState<string | null>(null);
+  const [savingMemberDraft, setSavingMemberDraft] = useState(false);
+  const [submittingMember, setSubmittingMember] = useState(false);
+  const [memberSubmittedRef, setMemberSubmittedRef] = useState<string | null>(null);
+  const [mailtoFallbackShown, setMailtoFallbackShown] = useState(false);
+
+  useEffect(() => {
+    const savedInq = loadLocalDraft<{ form: typeof initialInquiryForm; referenceNumber: string; savedAt?: string }>("contact_inquiry");
+    if (savedInq?.form) {
+      setContactForm({ ...initialInquiryForm, ...savedInq.form });
+      if (savedInq.referenceNumber) setContactRef(savedInq.referenceNumber);
+      if (savedInq.savedAt) setContactSavedAt(savedInq.savedAt);
+    }
+    const savedMem = loadLocalDraft<{
+      form: typeof initialMembershipForm;
+      attachments: A4Attachment[];
+      referenceNumber: string;
+      editToken?: string | null;
+      savedAt?: string;
+    }>("alumni_membership");
+    if (savedMem?.form) {
+      setMemberForm({ ...initialMembershipForm, ...savedMem.form });
+      if (Array.isArray(savedMem.attachments)) setMemberAttachments(savedMem.attachments);
+      if (savedMem.referenceNumber) setMemberRef(savedMem.referenceNumber);
+      if (savedMem.editToken) setMemberToken(savedMem.editToken);
+      if (savedMem.savedAt) setMemberSavedAt(savedMem.savedAt);
+    }
+  }, []);
 
   const mailtoHref = useMemo(() => {
-    const subject = `PTR Alumni Network membership — ${form.name || "New member"}`;
+    const subject = `PTR Alumni Network membership — ${memberForm.name || "New member"}`;
     const body = [
+      `Reference: ${memberRef}`,
       "PTR Alumni Network membership request",
       "",
-      `Full name: ${form.name}`,
-      `Email: ${form.email}`,
-      `Phone: ${form.phone || "Not provided"}`,
-      `Host TTC: ${form.ttc || "Not provided"}`,
-      `Model school: ${form.school || "Not provided"}`,
-      `District: ${form.district || "Not provided"}`,
-      `Graduation year: ${form.year}`,
+      `Full name: ${memberForm.name}`,
+      `Email: ${memberForm.email}`,
+      `Phone: ${memberForm.phone || "Not provided"}`,
+      `Host TTC: ${memberForm.ttc || "Not provided"}`,
+      `Model school: ${memberForm.school || "Not provided"}`,
+      `District: ${memberForm.district || "Not provided"}`,
+      `Graduation year: ${memberForm.year}`,
       "",
       "Short bio:",
-      form.bio || "Not provided",
+      memberForm.bio || "Not provided",
       "",
-      `Consent to appear in the alumni directory: ${form.consent ? "Yes" : "No"}`,
+      `Consent to appear in the alumni directory: ${memberForm.consent ? "Yes" : "No"}`,
     ].join("\n");
     return `mailto:${PTRP_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  }, [form]);
+  }, [memberForm, memberRef]);
 
-  const update = (field: keyof FormState, value: string | boolean) => {
-    setForm((current) => ({ ...current, [field]: value }));
-    setErrors((current) => {
-      const next = { ...current };
-      delete next[field];
-      return next;
-    });
-    setSent(false);
+  /* ---------------- Direct Message Handlers ---------------- */
+
+  const updateContact = (field: keyof typeof initialInquiryForm, value: string) => {
+    setContactForm((prev) => ({ ...prev, [field]: value }));
+    if (contactErrors[field]) {
+      setContactErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextErrors: Record<string, string> = {};
-    if (!form.name.trim()) nextErrors.name = "Please enter your full name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) nextErrors.email = "Please enter a valid email address.";
-    if (!form.ttc) nextErrors.ttc = "Please select your host TTC.";
-    if (!form.consent) nextErrors.consent = "Please confirm consent before sending.";
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-    setSent(true);
-    window.location.href = mailtoHref;
+  const handleContactSaveDraft = () => {
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    saveLocalDraft("contact_inquiry", { form: contactForm, referenceNumber: contactRef, savedAt: stamp });
+    setContactSavedAt(stamp);
+    toast.success(`Inquiry draft saved (${contactRef}).`);
   };
 
-  const handleContactSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (sendingMessage) return;
+  const handleContactClear = () => {
+    setContactForm(initialInquiryForm);
+    setContactAttachments([]);
+    setContactErrors({});
+    setContactStatus("draft");
+    setContactFeedback(null);
+    setContactSavedAt(null);
+    setContactRef(generateClientReferenceNumber("INQ"));
+    setSubmissionKey(window.crypto.randomUUID());
+    clearLocalDraft("contact_inquiry");
+  };
+
+  const handleContactSubmit = async () => {
+    const nextErr: Record<string, string> = {};
+    if (!contactForm.name.trim()) nextErr.name = "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())) nextErr.email = "Enter a valid email address.";
+    if (!contactForm.subject.trim()) nextErr.subject = "Please enter a subject.";
+    if (!contactForm.message.trim()) nextErr.message = "Please write your message.";
+    setContactErrors(nextErr);
+    if (Object.keys(nextErr).length > 0 || sendingMessage) return;
+
     setSendingMessage(true);
     setContactFeedback(null);
     try {
-      const result = await apiRequest<{ deliveryStatus: "sent" | "failed" | "pending" | "sending"; message: string }>(
-        "contact-messages",
-        { method: "POST", body: { ...contactForm, submissionKey } },
-      );
-      setContactFeedback({
-        type: result.deliveryStatus === "sent" ? "success" : result.deliveryStatus === "failed" ? "error" : "info",
-        text: result.message,
+      const attachmentIds = contactAttachments.map((a) => a.id).filter((id): id is number => Boolean(id));
+      const result = await apiRequest<{
+        referenceNumber: string;
+        deliveryStatus?: "sent" | "failed" | "pending" | "sending";
+        deliveryMessage?: string;
+      }>("forms/submit", {
+        method: "POST",
+        body: {
+          formType: "contact_inquiry",
+          formTitle: "Official Direct Message & Institutional Inquiry",
+          submitterName: contactForm.name.trim(),
+          submitterEmail: contactForm.email.trim(),
+          payload: {
+            name: contactForm.name.trim(),
+            email: contactForm.email.trim(),
+            phone: contactForm.phone.trim(),
+            organization: contactForm.organization.trim(),
+            category: contactForm.category,
+            subject: contactForm.subject.trim(),
+            message: contactForm.message.trim(),
+          },
+          attachmentIds,
+          submissionKey,
+          website: contactForm.website,
+        },
       });
+      const assignedRef = result.referenceNumber || contactRef;
+      setContactRef(assignedRef);
+      setContactStatus("submitted");
+      setContactMode("preview");
+      clearLocalDraft("contact_inquiry");
       setSubmissionKey(window.crypto.randomUUID());
-      setContactForm({ name: "", email: "", subject: "", message: "", website: "" });
-    } catch (error) {
+
+      const delStatus = result.deliveryStatus || "pending";
+      setContactFeedback({
+        type: delStatus === "sent" ? "success" : delStatus === "failed" ? "error" : "info",
+        text:
+          result.deliveryMessage ||
+          `Recorded in the protected administrator inbox (Reference ${assignedRef}).`,
+        referenceNumber: assignedRef,
+      });
+      toast.success(`Inquiry submitted (${assignedRef}).`);
+    } catch (error: any) {
       setContactFeedback({
         type: "error",
-        text: error instanceof Error ? error.message : "The message could not be submitted. Please try again.",
+        text: error?.message || "The message could not be submitted. Please try again.",
       });
+      toast.error(error?.message || "Submission failed.");
     } finally {
       setSendingMessage(false);
     }
   };
 
-  return <main>
-    <PageHero
-      eyebrow="Join & Contact"
-      title="Join the PTR Alumni Network."
-      description="Are you a graduate of the Primary Teacher Residency Program? Join your fellow alumni to share ideas, find support, and be part of the story of improving education in Rwanda."
-      image="/storage/ptrp-pilot-launch.jpg"
-      imageAlt="PTRP contact - join the alumni network"
-      imageCredit="Photo: MINEDUC · PTR Alumni Network"
-    >
-      <Link href="#join" className="button-primary">Start your membership <ArrowUpRight className="size-4" /></Link>
-      <Link href="#send-message" className="button-ghost-light">Send a message</Link>
-      <Link href="#contact-details" className="button-ghost-light">Contact details</Link>
-    </PageHero>
+  const buildInquiryPdfSpec = (): A4PdfSpec => ({
+    formCode: "PTRP-FORM-02",
+    title: "Official Direct Message & Institutional Inquiry",
+    subtitle: "PTR Alumni Network Administration Correspondence Sheet",
+    referenceNumber: contactRef,
+    status: contactStatus,
+    issuedDate,
+    applicantName: contactForm.name || undefined,
+    applicantEmail: contactForm.email || undefined,
+    attachments: contactAttachments,
+    sections: [
+      {
+        title: "Section 1 — Sender & Contact Particulars",
+        fields: [
+          { label: "Full Name", value: contactForm.name },
+          { label: "Email Address", value: contactForm.email },
+          { label: "Phone Number", value: contactForm.phone },
+          { label: "School / Organization", value: contactForm.organization },
+          { label: "Inquiry Category", value: contactForm.category },
+          { label: "Subject", value: contactForm.subject },
+        ],
+      },
+      {
+        title: "Section 2 — Message / Statement",
+        paragraphs: [{ label: "Correspondence Message", text: contactForm.message }],
+      },
+    ],
+  });
 
-    <section id="join" className="scroll-mt-24 bg-white py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:items-start lg:gap-16">
-          <div>
-            <SectionHeading eyebrow="Membership" title="Be part of the network." />
-            <p className="mt-6 text-[1.02rem] leading-[1.9] text-[#4b5563]">{joinContent.intro}</p>
-            <div className="mt-8 space-y-3">
-              {[
-                "Connect with fellow PTRP graduates across Rwanda.",
-                "Share lesson ideas, classroom practices, and resources.",
-                "Receive invitations to alumni events and professional learning.",
-                "Choose whether your profile appears in the public directory.",
-              ].map((item) => <div key={item} className="flex items-start gap-3 text-sm leading-6 text-[#4b5563]">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#0098d9]" />{item}
-              </div>)}
-            </div>
-            <div className="mt-8 flex items-start gap-3 border border-[#dce8ed] bg-[#f8fbfc] p-5">
-              <Mail className="mt-0.5 size-5 shrink-0 text-[#0098d9]" />
-              <div>
-                <p className="text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">How this form works</p>
-                <p className="mt-2 text-sm leading-6 text-[#4b5563]">Submitting opens your email app with your details already filled in. Send the message to <a href={`mailto:${PTRP_CONTACT_EMAIL}`} className="font-bold text-[#0098d9] hover:underline">{PTRP_CONTACT_EMAIL}</a>. This membership request is separate from the contact-message form.</p>
-              </div>
-            </div>
-          </div>
+  /* ---------------- Alumni Membership Handlers ---------------- */
 
-          <form onSubmit={handleSubmit} noValidate className="border border-[#dce8ed] bg-white p-6 shadow-[0_24px_70px_rgba(11,35,71,0.08)] sm:p-8">
-            <div className="flex items-start justify-between gap-4 border-b border-[#e2eef0] pb-5">
-              <div>
-                <p className="eyebrow text-[#0098d9]">Alumni registration</p>
-                <h2 className="mt-3 text-2xl font-extrabold leading-tight tracking-[-0.04em] text-[#0b2347]">Your details</h2>
-              </div>
-              <span className="border border-[#e2eef0] bg-[#f8fbfc] px-2.5 py-1 text-[0.56rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Reviewed by admin</span>
-            </div>
+  const updateMember = <K extends keyof typeof initialMembershipForm>(
+    field: K,
+    value: (typeof initialMembershipForm)[K],
+  ) => {
+    setMemberForm((prev) => ({ ...prev, [field]: value }));
+    if (memberErrors[field as string]) {
+      setMemberErrors((prev) => {
+        const next = { ...prev };
+        delete next[field as string];
+        return next;
+      });
+    }
+  };
 
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <label className="block sm:col-span-2">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Full name *</span>
-                <input value={form.name} onChange={(event) => update("name", event.target.value)} type="text" autoComplete="name" placeholder="Your full name" aria-invalid={Boolean(errors.name)} className={`mt-2 w-full border bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9] ${errors.name ? "border-[#c0392b]" : "border-[#d1d5db]"}`} />
-                {errors.name && <span className="mt-1.5 block text-[0.68rem] font-semibold text-[#c0392b]">{errors.name}</span>}
-              </label>
+  const validateMembership = (): boolean => {
+    const next: Record<string, string> = {};
+    if (!memberForm.name.trim()) next.name = "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberForm.email.trim())) next.email = "Enter a valid email address.";
+    if (!memberForm.ttc) next.ttc = "Please select your host TTC.";
+    if (!memberForm.consent) next.consent = "Please confirm consent before submitting.";
+    setMemberErrors(next);
+    if (Object.keys(next).length > 0) {
+      if (!memberShowAll) setMemberPage(next.consent ? 2 : 1);
+      toast.error("Please complete all highlighted required membership fields.");
+      return false;
+    }
+    return true;
+  };
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Email *</span>
-                <input value={form.email} onChange={(event) => update("email", event.target.value)} type="email" autoComplete="email" placeholder="you@example.com" aria-invalid={Boolean(errors.email)} className={`mt-2 w-full border bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9] ${errors.email ? "border-[#c0392b]" : "border-[#d1d5db]"}`} />
-                {errors.email && <span className="mt-1.5 block text-[0.68rem] font-semibold text-[#c0392b]">{errors.email}</span>}
-              </label>
+  const handleSaveMemberDraft = async () => {
+    setSavingMemberDraft(true);
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    try {
+      const attachmentIds = memberAttachments.map((a) => a.id).filter((id): id is number => Boolean(id));
+      let nextRef = memberRef;
+      let nextToken = memberToken;
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Phone</span>
-                <input value={form.phone} onChange={(event) => update("phone", event.target.value)} type="tel" autoComplete="tel" placeholder="Optional" className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
+      try {
+        const res = await apiRequest<{ referenceNumber: string; editToken?: string }>("forms/drafts", {
+          method: "POST",
+          body: {
+            referenceNumber: memberToken ? memberRef : undefined,
+            editToken: memberToken ?? undefined,
+            formType: "alumni_membership",
+            formTitle: "Official Alumni Network Membership Application",
+            submitterName: memberForm.name.trim() || null,
+            submitterEmail: memberForm.email.trim() || null,
+            payload: {
+              ...memberForm,
+              careerRows: memberForm.careerRows.filter((r) => Object.values(r).some((v) => v.trim())),
+            },
+            signatureUrl: memberForm.signatureUrl || null,
+            attachmentIds,
+          },
+        });
+        if (res.referenceNumber) nextRef = res.referenceNumber;
+        if (res.editToken) nextToken = res.editToken;
+        setMemberRef(nextRef);
+        setMemberToken(nextToken ?? null);
+      } catch (err: any) {
+        if (err?.status !== 0 && err?.status !== 404) throw err;
+      }
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Host TTC *</span>
-                <select value={form.ttc} onChange={(event) => update("ttc", event.target.value)} aria-invalid={Boolean(errors.ttc)} className={`mt-2 w-full border bg-white px-3 py-2.5 text-sm font-semibold text-[#0b2347] outline-none focus:border-[#0098d9] ${errors.ttc ? "border-[#c0392b]" : "border-[#d1d5db]"}`}>
-                  <option value="">Select your host college</option>
-                  {hostColleges.map((college) => <option key={college.name} value={college.name}>{college.name}</option>)}
-                </select>
-                {errors.ttc && <span className="mt-1.5 block text-[0.68rem] font-semibold text-[#c0392b]">{errors.ttc}</span>}
-              </label>
+      saveLocalDraft("alumni_membership", {
+        form: memberForm,
+        attachments: memberAttachments,
+        referenceNumber: nextRef,
+        editToken: nextToken,
+        savedAt: stamp,
+      });
+      setMemberSavedAt(stamp);
+      toast.success(`Membership draft saved (${nextRef}).`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not save membership draft.");
+    } finally {
+      setSavingMemberDraft(false);
+    }
+  };
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Graduation year</span>
-                <select value={form.year} onChange={(event) => update("year", event.target.value)} className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm font-semibold text-[#0b2347] outline-none focus:border-[#0098d9]">
-                  {["2024", "2025", "2026"].map((year) => <option key={year} value={year}>{year}</option>)}
-                </select>
-              </label>
+  const handleClearMembership = () => {
+    setMemberForm(initialMembershipForm);
+    setMemberAttachments([]);
+    setMemberErrors({});
+    setMemberStatus("draft");
+    setMemberSubmittedRef(null);
+    setMailtoFallbackShown(false);
+    setMemberSavedAt(null);
+    setMemberToken(null);
+    setMemberRef(generateClientReferenceNumber("ALM"));
+    clearLocalDraft("alumni_membership");
+  };
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Model school</span>
-                <input value={form.school} onChange={(event) => update("school", event.target.value)} type="text" placeholder="Your model school" className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
+  const handleSubmitMembership = async () => {
+    if (!validateMembership() || submittingMember) return;
+    setSubmittingMember(true);
+    try {
+      const attachmentIds = memberAttachments.map((a) => a.id).filter((id): id is number => Boolean(id));
+      const res = await apiRequest<{ referenceNumber: string }>("forms/submit", {
+        method: "POST",
+        body: {
+          referenceNumber: memberToken ? memberRef : undefined,
+          editToken: memberToken ?? undefined,
+          formType: "alumni_membership",
+          formTitle: "Official Alumni Network Membership Application",
+          submitterName: memberForm.name.trim(),
+          submitterEmail: memberForm.email.trim(),
+          payload: {
+            name: memberForm.name.trim(),
+            email: memberForm.email.trim(),
+            phone: memberForm.phone.trim(),
+            ttc: memberForm.ttc,
+            school: memberForm.school.trim(),
+            district: memberForm.district.trim(),
+            year: memberForm.year,
+            currentRole: memberForm.currentRole.trim(),
+            bio: memberForm.bio.trim(),
+            photoUrl: memberForm.photoUrl,
+            careerRows: memberForm.careerRows.filter((r) => Object.values(r).some((v) => v.trim())),
+            consent: memberForm.consent,
+          },
+          signatureUrl: memberForm.signatureUrl || null,
+          attachmentIds,
+          website: memberForm.website,
+        },
+      });
+      const finalRef = res.referenceNumber || memberRef;
+      setMemberRef(finalRef);
+      setMemberStatus("submitted");
+      setMemberMode("preview");
+      setMemberSubmittedRef(finalRef);
+      clearLocalDraft("alumni_membership");
+      toast.success(`Alumni Membership Application submitted (${finalRef})!`);
+    } catch (err: any) {
+      if (err?.status === 0 || err?.status === 404) {
+        setMailtoFallbackShown(true);
+        toast.info("Backend offline: you can send via your email client or download your PDF.");
+      } else {
+        toast.error(err?.message || "Failed to submit membership application.");
+      }
+    } finally {
+      setSubmittingMember(false);
+    }
+  };
 
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">District</span>
-                <input value={form.district} onChange={(event) => update("district", event.target.value)} type="text" placeholder="Your district" className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
+  const buildMembershipPdfSpec = (): A4PdfSpec => ({
+    formCode: "PTRP-FORM-03",
+    title: "Official Alumni Network Membership Application",
+    subtitle: "PTR Alumni Network · Directory Registration & Graduate Record",
+    referenceNumber: memberRef,
+    status: memberStatus,
+    issuedDate,
+    applicantName: memberForm.name || undefined,
+    applicantEmail: memberForm.email || undefined,
+    portraitUrl: memberForm.photoPreviewUrl || memberForm.photoUrl || undefined,
+    signatureUrl: memberForm.signaturePreviewUrl || memberForm.signatureUrl || undefined,
+    signerName: memberForm.name || undefined,
+    signedDate: issuedDate,
+    declarationText:
+      "I consent to my name, host TTC, model school, and district appearing in the public PTR Alumni Network directory following administrator verification. I understand I may request edits or removal at any time.",
+    declarationAccepted: memberForm.consent,
+    attachments: memberAttachments,
+    sections: [
+      {
+        title: "Section 1 — Graduate & Cohort Particulars",
+        fields: [
+          { label: "Full Name", value: memberForm.name },
+          { label: "Email Address", value: memberForm.email },
+          { label: "Phone Number", value: memberForm.phone },
+          { label: "Host Teacher Training College", value: memberForm.ttc },
+          { label: "Graduation Year", value: memberForm.year },
+          { label: "Model Primary School", value: memberForm.school },
+          { label: "District", value: memberForm.district },
+          { label: "Current Role / Placement", value: memberForm.currentRole },
+        ],
+      },
+      {
+        title: "Section 2 — Career History & Biography",
+        table: {
+          columns: ["School / Institution", "Role", "Period"],
+          rows: memberForm.careerRows
+            .filter((r) => Object.values(r).some((v) => v.trim()))
+            .map((r) => [r.institution, r.role, r.period]),
+        },
+        paragraphs: [{ label: "Teaching Journey & Biography", text: memberForm.bio }],
+      },
+    ],
+  });
 
-              <label className="block sm:col-span-2">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Short bio</span>
-                <textarea value={form.bio} onChange={(event) => update("bio", event.target.value)} rows={4} placeholder="Tell the network about your teaching journey..." className="mt-2 w-full resize-y border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
-            </div>
-
-            <label className="mt-5 flex items-start gap-3 border border-[#e2eef0] bg-[#f8fbfc] p-4">
-              <input checked={form.consent} onChange={(event) => update("consent", event.target.checked)} type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[#0098d9]" aria-invalid={Boolean(errors.consent)} />
-              <span className="text-[0.78rem] leading-6 text-[#4b5563]">I consent to my name, school, and district appearing in the alumni directory after review. I understand I can request changes or removal at any time. *</span>
-            </label>
-            {errors.consent && <p className="mt-1.5 text-[0.68rem] font-semibold text-[#c0392b]">{errors.consent}</p>}
-
-            <button type="submit" className="button-primary mt-6 w-full sm:w-auto">Send membership request <ArrowUpRight className="size-4" /></button>
-
-            {sent && <div role="status" className="mt-5 flex items-start gap-3 border border-[#b7e4cd] bg-[#f0fbf5] p-4">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#168d6d]" />
-              <p className="text-sm leading-6 text-[#256b52]">Your email app should open with your details. If it does not, email <a href={mailtoHref} className="font-bold underline">{PTRP_CONTACT_EMAIL}</a> directly.</p>
-            </div>}
-
-            <p className="mt-5 text-[0.68rem] leading-6 text-[#9aabba]">Fields marked * are required. This site does not store form submissions. Photo uploads and profile publishing are managed by administrators after verification.</p>
-          </form>
-        </div>
+  return (
+    <main>
+      <div className="no-print">
+        <PageHero
+          eyebrow="Join & Contact"
+          title="Join the PTR Alumni Network."
+          description="Submit official correspondence or apply for Alumni Directory membership using interactive A4 institutional documents—supporting drafts, file attachments, digital signatures, printing, and PDF download."
+          meta="Interactive A4 Forms · Protected Inbox & Alumni Registry"
+          icon={Mail}
+        >
+          <a href="#send-message" className="button-primary">
+            Direct Message Form <Send className="size-4" />
+          </a>
+          <a href="#join" className="button-ghost-light">
+            Alumni Membership Form
+          </a>
+          <a href="#contact-details" className="button-ghost-light">
+            Contact Details
+          </a>
+        </PageHero>
       </div>
-    </section>
 
-    <section id="send-message" className="scroll-mt-24 bg-white py-16 md:py-20">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-start lg:gap-16">
-          <div>
-            <SectionHeading eyebrow="Send a message" title="How can we help?" body="Send a message directly to the PTRP administration. Your message is stored securely in the admin inbox even if email delivery is temporarily unavailable." />
-            <div className="mt-6 border border-[#dce8ed] bg-[#f8fbfc] p-5">
-              <p className="text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">Email the administration</p>
-              <a href={`mailto:${PTRP_CONTACT_EMAIL}`} className="mt-2 inline-flex items-center gap-2 break-all text-base font-extrabold text-[#0098d9] hover:underline sm:text-lg">
-                <Mail className="size-4 shrink-0" />{PTRP_CONTACT_EMAIL}
+      {/* Form 1: Official Direct Message A4 Paper Document */}
+      <section id="send-message" className="scroll-mt-24 bg-[#eef3f8] py-16 md:py-22">
+        <div className="mx-auto max-w-[1040px] px-3 sm:px-6 lg:px-8">
+          <div className="no-print mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <SectionHeading
+              eyebrow="Form PTRP-FORM-02 · Direct Message"
+              title="Write to the PTRP administration."
+              body="Complete this interactive A4 correspondence sheet. Submissions are securely stored in the administrator inbox and routed via server email delivery."
+            />
+            <GlassPanel tone="light" className="shrink-0 px-4 py-3 text-xs">
+              <p className="font-extrabold uppercase tracking-wider text-slate-400">Network Inbox Email</p>
+              <a href={`mailto:${PTRP_CONTACT_EMAIL}`} className="mt-0.5 block font-bold text-[#0284c7] hover:underline">
+                {PTRP_CONTACT_EMAIL}
               </a>
-            </div>
+            </GlassPanel>
           </div>
-          <form onSubmit={handleContactSubmit} className="border border-[#dce8ed] bg-white p-6 shadow-[0_24px_70px_rgba(11,35,71,0.08)] sm:p-8">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Full name *</span>
-                <input required maxLength={255} autoComplete="name" value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
-              <label className="block">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Email address *</span>
-                <input required type="email" maxLength={320} autoComplete="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Subject *</span>
-                <input required maxLength={200} value={contactForm.subject} onChange={(event) => setContactForm({ ...contactForm, subject: event.target.value })} className="mt-2 w-full border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-[0.62rem] font-extrabold uppercase tracking-[0.1em] text-[#60758c]">Message *</span>
-                <textarea required maxLength={10000} rows={6} value={contactForm.message} onChange={(event) => setContactForm({ ...contactForm, message: event.target.value })} className="mt-2 w-full resize-y border border-[#d1d5db] bg-white px-3 py-2.5 text-sm leading-6 text-[#0b2347] outline-none focus:border-[#0098d9]" />
-              </label>
-            </div>
-            <label aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
-              Leave this field empty
-              <input tabIndex={-1} autoComplete="off" value={contactForm.website} onChange={(event) => setContactForm({ ...contactForm, website: event.target.value })} />
-            </label>
-            <button type="submit" disabled={sendingMessage} className="button-primary mt-5 w-full sm:w-auto">
-              {sendingMessage ? <><Loader2 className="size-4 animate-spin" /> Sending message…</> : <>Send message <Send className="size-4" /></>}
-            </button>
-            {contactFeedback && (
-              <div role={contactFeedback.type === "error" ? "alert" : "status"} className={`mt-5 border p-4 text-sm leading-6 ${contactFeedback.type === "success" ? "border-[#b7e4cd] bg-[#f0fbf5] text-[#256b52]" : contactFeedback.type === "info" ? "border-[#b9dbe9] bg-[#f2faff] text-[#315b73]" : "border-[#f2c5bd] bg-[#fff7f5] text-[#9b3425]"}`}>
-                {contactFeedback.text}
+
+          {contactFeedback && (
+            <div
+              role={contactFeedback.type === "error" ? "alert" : "status"}
+              className={`no-print mb-5 flex items-start gap-3 rounded-2xl border p-4 text-sm leading-relaxed ${
+                contactFeedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : contactFeedback.type === "info"
+                    ? "border-sky-200 bg-sky-50 text-sky-900"
+                    : "border-rose-200 bg-rose-50 text-rose-900"
+              }`}
+            >
+              {contactFeedback.type === "success" ? (
+                <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="mt-0.5 size-5 shrink-0 text-current" />
+              )}
+              <div className="flex-1">
+                <span>{contactFeedback.text}</span>
+                {contactStatus === "submitted" && (
+                  <button
+                    type="button"
+                    onClick={handleContactClear}
+                    className="ml-3 text-xs font-bold underline"
+                  >
+                    New Inquiry
+                  </button>
+                )}
               </div>
-            )}
-            <p className="mt-4 text-[0.68rem] leading-5 text-[#7b8da2]">Your contact details are used only to respond to this message. Messages are accessible to authorized administrators.</p>
-          </form>
-        </div>
-      </div>
-    </section>
+            </div>
+          )}
 
-    <section id="contact-details" className="scroll-mt-24 bg-[#f6fafb] py-20 md:py-28">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Contact" title="Reach the network." body={joinContent.contact.note} />
-        <div className="mt-12 grid gap-5 lg:grid-cols-3">
-          <div className="border border-[#e2eef0] bg-white p-6">
-            <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><Mail className="size-5" /></span>
-            <p className="mt-6 text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">Email</p>
-            <a href={`mailto:${PTRP_CONTACT_EMAIL}`} className="mt-2 block break-all text-lg font-extrabold tracking-[-0.02em] text-[#0098d9] hover:underline">{PTRP_CONTACT_EMAIL}</a>
-            <p className="mt-3 text-sm leading-6 text-[#4b5563]">Membership, partnerships, media requests, and corrections.</p>
-          </div>
-          <div className="border border-[#e2eef0] bg-white p-6">
-            <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><Phone className="size-5" /></span>
-            <p className="mt-6 text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">Phone</p>
-            <p className="mt-2 text-lg font-extrabold tracking-[-0.02em] text-[#0b2347]">{joinContent.contact.phone}</p>
-            <p className="mt-3 text-sm leading-6 text-[#4b5563]">A verified network phone line will be published once confirmed.</p>
-          </div>
-          <div className="border border-[#e2eef0] bg-white p-6">
-            <span className="flex size-11 items-center justify-center bg-[#e0f2fe] text-[#0098d9]"><MapPin className="size-5" /></span>
-            <p className="mt-6 text-[0.62rem] font-extrabold uppercase tracking-[0.12em] text-[#7b8da2]">Office</p>
-            <p className="mt-2 text-sm font-bold leading-6 text-[#0b2347]">{joinContent.contact.address}</p>
-            <p className="mt-3 flex items-center gap-2 text-sm leading-6 text-[#4b5563]"><Clock className="size-4 text-[#0098d9]" /> Response times to be confirmed.</p>
-          </div>
-        </div>
+          <label aria-hidden="true" className="no-print absolute -left-[10000px] h-px w-px overflow-hidden">
+            Leave empty
+            <input tabIndex={-1} autoComplete="off" value={contactForm.website} onChange={(e) => updateContact("website", e.target.value)} />
+          </label>
 
-        <div className="mt-8 flex flex-col gap-6 border border-[#dce8ed] bg-[#0b2347] p-7 text-white sm:p-9 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="eyebrow text-[#38bdf8]">Follow the network</p>
-            <p className="mt-3 text-xl font-extrabold tracking-[-0.03em]">Classroom stories, events, and updates.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {socialLinks.map((social) => {
-              const Icon = socialIcons[social.key] ?? AtSign;
-              return <a key={social.key} href={social.href} target="_blank" rel="noreferrer" aria-label={`PTR Alumni Network on ${social.label}`} className="inline-flex items-center gap-2 border border-white/20 px-3 py-2 text-[0.64rem] font-extrabold uppercase tracking-[0.08em] text-white/75 transition-colors hover:border-[#38bdf8] hover:text-white">
-                <Icon className="size-3.5" />{social.label}
-              </a>;
-            })}
-          </div>
-        </div>
-      </div>
-    </section>
+          <A4DocumentShell
+            formCode="PTRP-FORM-02"
+            formType="contact_inquiry"
+            title="Official Direct Message & Institutional Inquiry"
+            instructions="Complete all required fields (*). You may attach supporting letters or evidence, export a PDF copy, or submit directly."
+            referenceNumber={contactRef}
+            status={contactStatus}
+            issuedDate={issuedDate}
+            mode={contactMode}
+            onModeChange={setContactMode}
+            onSaveDraft={handleContactSaveDraft}
+            lastSavedAt={contactSavedAt}
+            onClear={handleContactClear}
+            onSubmit={handleContactSubmit}
+            submitting={sendingMessage}
+            submitLabel="Send Official Inquiry"
+            uploadTargetId="inquiry-attachments"
+            pdfSpec={buildInquiryPdfSpec}
+            readOnly={contactStatus === "submitted"}
+          >
+            <A4Page
+              pageNumber={1}
+              totalPages={1}
+              formCode="PTRP-FORM-02"
+              title="Official Direct Message & Institutional Inquiry"
+              subtitle="Protected Administrator Inbox & Institutional Correspondence Sheet"
+              referenceNumber={contactRef}
+              status={contactStatus}
+              issuedDate={issuedDate}
+            >
+              <A4Section number={1} title="Sender & Correspondence Details">
+                <A4FieldGrid columns={2}>
+                  <A4Input
+                    label="Full Name"
+                    required
+                    value={contactForm.name}
+                    onChange={(v) => updateContact("name", v)}
+                    placeholder="Your full name"
+                    error={contactErrors.name}
+                  />
+                  <A4Input
+                    label="Email Address"
+                    type="email"
+                    required
+                    value={contactForm.email}
+                    onChange={(v) => updateContact("email", v)}
+                    placeholder="you@example.com"
+                    error={contactErrors.email}
+                  />
+                  <A4Input
+                    label="Phone Number"
+                    type="tel"
+                    value={contactForm.phone}
+                    onChange={(v) => updateContact("phone", v)}
+                    placeholder="Optional contact number"
+                  />
+                  <A4Input
+                    label="School / Organization"
+                    value={contactForm.organization}
+                    onChange={(v) => updateContact("organization", v)}
+                    placeholder="Optional school or partner name"
+                  />
+                  <A4Select
+                    label="Inquiry Category"
+                    value={contactForm.category}
+                    onChange={(v) => updateContact("category", v)}
+                    options={[
+                      { value: "General Inquiry", label: "General Inquiry" },
+                      { value: "Partnership & Institutional Collaboration", label: "Partnership & Collaboration" },
+                      { value: "Classroom Story Submission", label: "Classroom Story Submission" },
+                      { value: "Profile Update / Correction", label: "Profile Update / Correction" },
+                      { value: "Technical Support", label: "Technical Support" },
+                    ]}
+                  />
+                  <A4Input
+                    label="Subject"
+                    required
+                    value={contactForm.subject}
+                    onChange={(v) => updateContact("subject", v)}
+                    placeholder="Brief subject heading"
+                    error={contactErrors.subject}
+                  />
+                </A4FieldGrid>
+              </A4Section>
 
-    <section className="bg-white py-20 md:py-24">
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
-        <SectionHeading eyebrow="Before you write" title="Quick answers." />
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
-          {[
-            { question: "Who can join?", answer: "Graduates of the Primary Teacher Residency Program can join. Mentors, school leaders, and partners can contact us about supporting the network." },
-            { question: "Does it cost anything?", answer: "Membership is free. The network exists to connect alumni and share practice, not to sell services." },
-            { question: "Will my phone number be public?", answer: "No. Contact details are never published without your explicit consent. The directory is reviewed by an administrator." },
-            { question: "How do I submit a story or photo?", answer: "Use the form above or email the network. Include a short description, date, school, and confirmation that you have permission to share the media." },
-          ].map((item) => <div key={item.question} className="border border-[#e2eef0] bg-[#f8fbfc] p-6">
-            <h3 className="text-base font-extrabold tracking-[-0.02em] text-[#0b2347]">{item.question}</h3>
-            <p className="mt-2 text-sm leading-7 text-[#4b5563]">{item.answer}</p>
-          </div>)}
-        </div>
-      </div>
-    </section>
+              <A4Section number={2} title="Inquiry Message">
+                <A4Textarea
+                  label="Message"
+                  required
+                  rows={7}
+                  value={contactForm.message}
+                  onChange={(v) => updateContact("message", v)}
+                  placeholder="Write your message to the PTR Alumni Network administration..."
+                  error={contactErrors.message}
+                />
+              </A4Section>
 
-    <section className="cta-band py-16 md:py-20">
-      <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 md:flex-row md:items-center md:justify-between md:px-8 lg:px-12">
-        <div className="flex items-center gap-4">
-          <UsersRound className="size-8 text-[#38bdf8]" />
-          <div>
-            <p className="text-[0.64rem] font-extrabold uppercase tracking-[0.14em] text-[#38bdf8]">100 teachers · one network</p>
-            <p className="mt-1 text-xl font-extrabold tracking-[-0.03em] text-white">Inspire, Educate and Empower.</p>
+              <A4Section number={3} title="Supporting Attachments (Optional)" id="inquiry-attachments">
+                <A4DocumentUploader
+                  id="inquiry-attachments-box"
+                  formType="contact_inquiry"
+                  fieldName="inquiry_attachment"
+                  attachments={contactAttachments}
+                  onChange={setContactAttachments}
+                />
+              </A4Section>
+            </A4Page>
+          </A4DocumentShell>
+        </div>
+      </section>
+
+      {/* Form 2: Official Alumni Membership Application A4 Document (2 Pages) */}
+      <section id="join" className="scroll-mt-24 bg-[#e2e8f0] py-16 md:py-22">
+        <div className="mx-auto max-w-[1040px] px-3 sm:px-6 lg:px-8">
+          <div className="no-print mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <SectionHeading
+              eyebrow="Form PTRP-FORM-03 · Alumni Membership"
+              title="Join your fellow PTRP graduates."
+              body={joinContent.intro}
+            />
+            <Link href="/register-resident" className="button-secondary shrink-0 text-xs">
+              Need Cohort Registration (Form 01)? <ArrowUpRight className="size-3.5" />
+            </Link>
+          </div>
+
+          {memberSubmittedRef && (
+            <div className="no-print mb-5 flex flex-col justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
+                <div>
+                  <h3 className="font-display text-lg font-extrabold text-emerald-950">
+                    Alumni Application Recorded ({memberSubmittedRef})
+                  </h3>
+                  <p className="mt-1 text-sm text-emerald-900">
+                    Your Alumni Membership Application has been logged for administrator approval. You may download the completed PDF or open an email copy below.
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={handleClearMembership} className="button-secondary shrink-0 text-xs">
+                New Application
+              </button>
+            </div>
+          )}
+
+          {mailtoFallbackShown && (
+            <div className="no-print mb-5 flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+              <AlertCircle className="mt-0.5 size-5 shrink-0 text-sky-600" />
+              <p>
+                The server inbox could not be reached from this static preview.{" "}
+                <a href={mailtoHref} className="font-bold underline">
+                  Click here to send via your email client
+                </a>{" "}
+                or click <strong>Download PDF</strong> on the toolbar to attach your completed A4 form.
+              </p>
+            </div>
+          )}
+
+          <label aria-hidden="true" className="no-print absolute -left-[10000px] h-px w-px overflow-hidden">
+            Leave empty
+            <input tabIndex={-1} autoComplete="off" value={memberForm.website} onChange={(e) => updateMember("website", e.target.value)} />
+          </label>
+
+          <A4DocumentShell
+            formCode="PTRP-FORM-03"
+            formType="alumni_membership"
+            title="Official Alumni Network Membership Application"
+            instructions="Graduates of PTRP may apply for inclusion in the official alumni directory. Complete Pages 1 & 2, sign, and submit for administrator review."
+            referenceNumber={memberRef}
+            status={memberStatus}
+            issuedDate={issuedDate}
+            mode={memberMode}
+            onModeChange={setMemberMode}
+            currentPage={memberPage}
+            totalPages={2}
+            onPageChange={setMemberPage}
+            pageLabels={["Graduate Profile", "Career & Consent"]}
+            showAllPages={memberShowAll}
+            onShowAllPagesChange={setMemberShowAll}
+            onSaveDraft={handleSaveMemberDraft}
+            savingDraft={savingMemberDraft}
+            lastSavedAt={memberSavedAt}
+            onClear={handleClearMembership}
+            onSubmit={handleSubmitMembership}
+            submitting={submittingMember}
+            submitLabel="Submit Membership"
+            uploadTargetId="member-docs"
+            pdfSpec={buildMembershipPdfSpec}
+            readOnly={Boolean(memberSubmittedRef)}
+            extraToolbarActions={
+              <a href={mailtoHref} className="a4-tool-btn">
+                <Mail className="size-3.5" />
+                <span>Open in Email</span>
+              </a>
+            }
+          >
+            <A4Page
+              pageNumber={1}
+              totalPages={2}
+              formCode="PTRP-FORM-03"
+              title="Official Alumni Network Membership Application"
+              subtitle="Graduate Verification & Directory Inclusion Form"
+              referenceNumber={memberRef}
+              status={memberStatus}
+              issuedDate={issuedDate}
+              visible={memberShowAll || memberPage === 1}
+              rightSlot={
+                <A4PhotoUpload
+                  photoUrl={memberForm.photoUrl}
+                  previewUrl={memberForm.photoPreviewUrl}
+                  formType="alumni_membership"
+                  onUploaded={(att) => {
+                    setMemberForm((prev) => ({
+                      ...prev,
+                      photoUrl: att.isLocalOnly ? "" : att.url,
+                      photoPreviewUrl: att.previewDataUrl || att.url,
+                    }));
+                    if (att.id) setMemberAttachments((prev) => [...prev.filter((a) => a.fieldName !== "portrait"), att]);
+                  }}
+                  onRemove={() => {
+                    setMemberForm((prev) => ({ ...prev, photoUrl: "", photoPreviewUrl: "" }));
+                    setMemberAttachments((prev) => prev.filter((a) => a.fieldName !== "portrait"));
+                  }}
+                />
+              }
+            >
+              <A4Section number={1} title="Personal & Residency Details">
+                <A4FieldGrid columns={2}>
+                  <A4Input
+                    label="Full Name"
+                    required
+                    value={memberForm.name}
+                    onChange={(v) => updateMember("name", v)}
+                    placeholder="Your full name"
+                    error={memberErrors.name}
+                  />
+                  <A4Input
+                    label="Email Address"
+                    type="email"
+                    required
+                    value={memberForm.email}
+                    onChange={(v) => updateMember("email", v)}
+                    placeholder="you@example.com"
+                    error={memberErrors.email}
+                  />
+                  <A4Input
+                    label="Phone Number"
+                    type="tel"
+                    value={memberForm.phone}
+                    onChange={(v) => updateMember("phone", v)}
+                    placeholder="+250 788 000 000"
+                  />
+                  <A4Select
+                    label="Host Teacher Training College (TTC)"
+                    required
+                    value={memberForm.ttc}
+                    onChange={(v) => updateMember("ttc", v)}
+                    options={hostColleges.map((c) => ({ value: c.name, label: `${c.name} (${c.district})` }))}
+                    error={memberErrors.ttc}
+                  />
+                  <A4Select
+                    label="Graduation Year"
+                    value={memberForm.year}
+                    onChange={(v) => updateMember("year", v)}
+                    options={[
+                      { value: "2024", label: "2024" },
+                      { value: "2025", label: "2025" },
+                      { value: "2026", label: "2026" },
+                    ]}
+                  />
+                  <A4Input
+                    label="Model Primary School"
+                    value={memberForm.school}
+                    onChange={(v) => updateMember("school", v)}
+                    placeholder="Model school name"
+                  />
+                  <A4Input
+                    label="District"
+                    value={memberForm.district}
+                    onChange={(v) => updateMember("district", v)}
+                    placeholder="District name"
+                  />
+                  <A4Input
+                    label="Current Role / Placement"
+                    value={memberForm.currentRole}
+                    onChange={(v) => updateMember("currentRole", v)}
+                    placeholder="e.g. Primary Educator / Mentor"
+                  />
+                </A4FieldGrid>
+              </A4Section>
+            </A4Page>
+
+            <A4Page
+              pageNumber={2}
+              totalPages={2}
+              formCode="PTRP-FORM-03"
+              title="Official Alumni Network Membership Application"
+              referenceNumber={memberRef}
+              status={memberStatus}
+              issuedDate={issuedDate}
+              visible={memberShowAll || memberPage === 2}
+            >
+              <A4Section number={2} title="Career History & Biography">
+                <A4RepeatableTable
+                  label="Teaching & Alumni Placements"
+                  columns={[
+                    { key: "institution", label: "School / Organization", placeholder: "Name of school" },
+                    { key: "role", label: "Position Held", placeholder: "Teacher / Coordinator" },
+                    { key: "period", label: "Period", placeholder: "2024–Present", widthClass: "w-32" },
+                  ]}
+                  rows={memberForm.careerRows}
+                  onChange={(rows) => updateMember("careerRows", rows as CareerRow[])}
+                  emptyRow={emptyCareerRow}
+                  addLabel="Add Placement"
+                />
+                <A4Textarea
+                  label="Short Biography & Teaching Journey"
+                  rows={4}
+                  value={memberForm.bio}
+                  onChange={(v) => updateMember("bio", v)}
+                  placeholder="Share your experience in PTRP and your current impact..."
+                />
+              </A4Section>
+
+              <A4Section number={3} title="Supporting Documents" id="member-docs">
+                <A4DocumentUploader
+                  id="member-docs-box"
+                  formType="alumni_membership"
+                  fieldName="alumni_credential"
+                  attachments={memberAttachments.filter((a) => a.fieldName !== "portrait" && a.fieldName !== "signature")}
+                  onChange={(docs) => {
+                    const special = memberAttachments.filter((a) => a.fieldName === "portrait" || a.fieldName === "signature");
+                    setMemberAttachments([...special, ...docs]);
+                  }}
+                />
+              </A4Section>
+
+              <A4Section number={4} title="Directory Consent & Signature">
+                <A4DeclarationBox
+                  text="I consent to my name, host TTC, model school, and district appearing in the public alumni directory after administrator review. I understand I can request edits or removal at any time."
+                  checked={memberForm.consent}
+                  onChange={(checked) => updateMember("consent", checked)}
+                  error={memberErrors.consent}
+                />
+                <A4SignatureField
+                  signatureUrl={memberForm.signatureUrl}
+                  previewDataUrl={memberForm.signaturePreviewUrl}
+                  signerName={memberForm.name}
+                  signedDate={issuedDate}
+                  formType="alumni_membership"
+                  onChange={(url, preview) => {
+                    setMemberForm((prev) => ({
+                      ...prev,
+                      signatureUrl: url.startsWith("data:") ? "" : url,
+                      signaturePreviewUrl: preview || url,
+                    }));
+                  }}
+                />
+              </A4Section>
+            </A4Page>
+          </A4DocumentShell>
+        </div>
+      </section>
+
+      {/* Contact Channels & Socials */}
+      <section id="contact-details" className="no-print scroll-mt-24 bg-white py-20 md:py-28">
+        <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12">
+          <SectionHeading eyebrow="Contact Channels" title="Reach the PTR Alumni Network." body={joinContent.contact.note} />
+
+          <div className="mt-10 grid gap-5 lg:grid-cols-3">
+            <GlassPanel tone="frost" hover className="p-6 sm:p-7">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                <Mail className="size-5" />
+              </span>
+              <p className="mt-5 text-xs font-extrabold uppercase tracking-wider text-slate-400">Official Email</p>
+              <a
+                href={`mailto:${PTRP_CONTACT_EMAIL}`}
+                className="font-display mt-1.5 block break-all text-lg font-extrabold text-[#0284c7] hover:underline"
+              >
+                {PTRP_CONTACT_EMAIL}
+              </a>
+              <p className="mt-2.5 text-sm leading-6 text-[#52677d]">
+                Membership requests, institutional partnerships, media submissions, and corrections.
+              </p>
+            </GlassPanel>
+
+            <GlassPanel tone="frost" hover className="p-6 sm:p-7">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                <Phone className="size-5" />
+              </span>
+              <p className="mt-5 text-xs font-extrabold uppercase tracking-wider text-slate-400">Phone</p>
+              <p className="font-display mt-1.5 text-lg font-extrabold text-[#0b2347]">{joinContent.contact.phone}</p>
+              <p className="mt-2.5 text-sm leading-6 text-[#52677d]">
+                A verified network telephone line will be published once confirmed by programme leadership.
+              </p>
+            </GlassPanel>
+
+            <GlassPanel tone="frost" hover className="p-6 sm:p-7">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-[#0098d9]/12 text-[#0284c7]">
+                <MapPin className="size-5" />
+              </span>
+              <p className="mt-5 text-xs font-extrabold uppercase tracking-wider text-slate-400">Location</p>
+              <p className="font-display mt-1.5 text-base font-extrabold text-[#0b2347]">{joinContent.contact.address}</p>
+              <p className="mt-2.5 flex items-center gap-2 text-sm leading-6 text-[#52677d]">
+                <Clock className="size-4 shrink-0 text-[#0284c7]" /> Response times subject to confirmation.
+              </p>
+            </GlassPanel>
+          </div>
+
+          <div className="mt-8 flex flex-col gap-6 rounded-2xl border border-[#0b2347] bg-gradient-to-r from-[#06142e] via-[#0b2347] to-[#113968] p-7 text-white shadow-xl sm:p-9 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <span className="glass-pill">Social Channels</span>
+              <p className="font-display mt-3 text-xl font-extrabold text-white">
+                Follow classroom stories, events, and cohort updates.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {socialLinks.map((social) => {
+                const Icon = socialIcons[social.key] ?? AtSign;
+                return (
+                  <a
+                    key={social.key}
+                    href={social.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`PTR Alumni Network on ${social.label}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/18 bg-white/[0.08] px-3.5 py-2 text-xs font-bold text-white backdrop-blur-md transition hover:border-[#7dd3fc] hover:bg-white/[0.15]"
+                  >
+                    <Icon className="size-3.5 text-[#7dd3fc]" />
+                    {social.label}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-16">
+            <SectionHeading eyebrow="Frequently Asked Questions" title="Quick answers before you write." />
+            <div className="mt-8 grid gap-5 md:grid-cols-2">
+              {[
+                {
+                  question: "Who can join the PTR Alumni Network?",
+                  answer:
+                    "Graduates of the Primary Teacher Residency Program can join the directory. Mentors, school leaders, and partners are welcome to collaborate with the network.",
+                },
+                {
+                  question: "Does membership cost anything?",
+                  answer:
+                    "No. Membership is completely free. The platform exists to connect resident teachers and share classroom practice.",
+                },
+                {
+                  question: "Will my phone number or email be public?",
+                  answer:
+                    "Contact details are never displayed publicly without explicit member consent and administrator review.",
+                },
+                {
+                  question: "How do I submit a classroom story or photograph?",
+                  answer:
+                    "Use the Direct Message A4 form above, attach supporting photos or documents, and submit directly to the protected inbox.",
+                },
+              ].map((item) => (
+                <div key={item.question} className="surface-card p-6">
+                  <h3 className="font-display text-base font-extrabold text-[#0b2347]">{item.question}</h3>
+                  <p className="mt-2 text-sm leading-7 text-[#52677d]">{item.answer}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-        <Link href="/alumni" className="button-ghost-light">Meet the alumni <ArrowUpRight className="size-4" /></Link>
-      </div>
-    </section>
-  </main>;
+      </section>
+
+      <section className="no-print cta-band py-16 md:py-20">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-5 md:flex-row md:items-center md:justify-between md:px-8 lg:px-12">
+          <div className="flex items-center gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-[#7dd3fc]">
+              <UsersRound className="size-6" />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#7dd3fc]">100 Teachers · One Network</p>
+              <p className="font-display mt-1 text-xl font-extrabold text-white">Inspire, Educate and Empower.</p>
+            </div>
+          </div>
+          <Link href="/alumni" className="button-ghost-light">
+            Meet the Alumni <ArrowUpRight className="size-4" />
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
 }

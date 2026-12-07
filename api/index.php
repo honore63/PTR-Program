@@ -72,42 +72,40 @@ function ensureDatabaseSchema(PDO $pdo): void
 {
     static $migrated = false;
     if ($migrated) return;
-    $migrated = true;
 
-    try {
-        $columns = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
-        $roleColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch();
-        $roleType = strtolower((string) ($roleColumn['Type'] ?? ''));
-        if (str_starts_with($roleType, 'enum(') && !str_contains($roleType, "'editor'")) {
-            $pdo->exec("ALTER TABLE users MODIFY COLUMN role ENUM('user','editor','admin') NOT NULL DEFAULT 'user'");
-        }
-        if (!in_array('passwordHash', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN passwordHash VARCHAR(255) NULL AFTER email");
-        }
-        if (!in_array('username', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN username VARCHAR(100) NULL AFTER name");
-        }
-        if (!in_array('resetToken', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN resetToken VARCHAR(128) NULL AFTER role");
-        }
-        if (!in_array('resetTokenExpires', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN resetTokenExpires DATETIME NULL AFTER resetToken");
-        }
-        $pdo->exec("ALTER TABLE users MODIFY COLUMN openId VARCHAR(64) NULL");
-        if (!in_array('account_status', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN account_status ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER role");
-        }
-        if (!in_array('account_type', $columns, true)) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN account_type ENUM('public','resident_teacher','admin') NOT NULL DEFAULT 'public' AFTER account_status");
-        }
-        $usernameIndex = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'users_username_unique'")->fetch();
-        if (!$usernameIndex) {
-            $pdo->exec("ALTER TABLE users ADD UNIQUE KEY users_username_unique (username)");
-        }
+    $columns = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
+    $roleColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch();
+    $roleType = strtolower((string) ($roleColumn['Type'] ?? ''));
+    if (str_starts_with($roleType, 'enum(') && (!str_contains($roleType, "'editor'") || !str_contains($roleType, "'super_admin'"))) {
+        $pdo->exec("ALTER TABLE users MODIFY COLUMN role ENUM('user','editor','admin','super_admin') NOT NULL DEFAULT 'user'");
+    }
+    if (!in_array('passwordHash', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN passwordHash VARCHAR(255) NULL AFTER email");
+    }
+    if (!in_array('username', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN username VARCHAR(100) NULL AFTER name");
+    }
+    if (!in_array('resetToken', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN resetToken VARCHAR(128) NULL AFTER role");
+    }
+    if (!in_array('resetTokenExpires', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN resetTokenExpires DATETIME NULL AFTER resetToken");
+    }
+    $pdo->exec("ALTER TABLE users MODIFY COLUMN openId VARCHAR(64) NULL");
+    if (!in_array('account_status', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN account_status ENUM('active','inactive') NOT NULL DEFAULT 'active' AFTER role");
+    }
+    if (!in_array('account_type', $columns, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN account_type ENUM('public','resident_teacher','admin') NOT NULL DEFAULT 'public' AFTER account_status");
+    }
+    $usernameIndex = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'users_username_unique'")->fetch();
+    if (!$usernameIndex) {
+        $pdo->exec("ALTER TABLE users ADD UNIQUE KEY users_username_unique (username)");
+    }
 
-        // Ensure websiteSettings table exists
-        $settingsTableExisted = (bool) $pdo->query("SHOW TABLES LIKE 'websiteSettings'")->fetch();
-        $pdo->exec("CREATE TABLE IF NOT EXISTS `websiteSettings` (
+    // Ensure websiteSettings table exists
+    $settingsTableExisted = (bool) $pdo->query("SHOW TABLES LIKE 'websiteSettings'")->fetch();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `websiteSettings` (
           `settingKey` varchar(100) NOT NULL,
           `settingValue` longtext NOT NULL,
           `updatedBy` int DEFAULT NULL,
@@ -115,18 +113,382 @@ function ensureDatabaseSchema(PDO $pdo): void
           PRIMARY KEY (`settingKey`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // Seed default branding only when the table is first created
-        if (!$settingsTableExisted) {
-            $pdo->exec("INSERT IGNORE INTO `websiteSettings` (`settingKey`, `settingValue`) VALUES
+    // Seed default branding only when the table is first created
+    if (!$settingsTableExisted) {
+        $pdo->exec("INSERT IGNORE INTO `websiteSettings` (`settingKey`, `settingValue`) VALUES
               ('siteName', 'PTR Alumni Network'),
               ('tagline', 'Inspire, Educate and Empower.'),
               ('contactEmail', 'info@ptr.rw'),
               ('primaryColor', '#0b2347'),
               ('accentColor', '#0098d9')");
+    }
+
+    // Ensure Interactive A4 Form Submissions & Attachments tables exist
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `formSubmissions` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `referenceNumber` varchar(40) NOT NULL,
+          `editTokenHash` varchar(128) DEFAULT NULL,
+          `formType` varchar(64) NOT NULL,
+          `formTitle` varchar(255) NOT NULL,
+          `userId` int DEFAULT NULL,
+          `submitterName` varchar(255) DEFAULT NULL,
+          `submitterEmail` varchar(320) DEFAULT NULL,
+          `status` enum('draft','submitted','under_review','approved','rejected') NOT NULL DEFAULT 'draft',
+          `payloadJson` longtext NOT NULL,
+          `signatureUrl` varchar(700) DEFAULT NULL,
+          `linkedEntityType` varchar(64) DEFAULT NULL,
+          `linkedEntityId` int DEFAULT NULL,
+          `ipHash` varchar(128) DEFAULT NULL,
+          `submittedAt` datetime DEFAULT NULL,
+          `reviewedAt` datetime DEFAULT NULL,
+          `reviewedBy` int DEFAULT NULL,
+          `reviewNotes` text DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `formSubmissions_referenceNumber_unique` (`referenceNumber`),
+          KEY `formSubmissions_type_status_idx` (`formType`, `status`),
+          KEY `formSubmissions_userId_idx` (`userId`),
+          KEY `formSubmissions_email_idx` (`submitterEmail`),
+          KEY `formSubmissions_createdAt_idx` (`createdAt`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `formAttachments` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `submissionId` int DEFAULT NULL,
+          `formType` varchar(64) NOT NULL,
+          `fieldName` varchar(100) NOT NULL,
+          `originalFilename` varchar(255) NOT NULL,
+          `storageKey` varchar(255) NOT NULL,
+          `url` varchar(700) NOT NULL,
+          `mimeType` varchar(120) NOT NULL,
+          `size` int NOT NULL,
+          `uploadedBy` int DEFAULT NULL,
+          `ipHash` varchar(128) DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `formAttachments_storageKey_unique` (`storageKey`),
+          KEY `formAttachments_submissionId_idx` (`submissionId`),
+          KEY `formAttachments_createdAt_idx` (`createdAt`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `pageSlides` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `pageSlug` varchar(80) NOT NULL,
+          `imageUrl` varchar(700) NOT NULL,
+          `title` varchar(255) DEFAULT '',
+          `caption` varchar(500) DEFAULT '',
+          `altText` varchar(255) DEFAULT '',
+          `imagePosition` varchar(24) NOT NULL DEFAULT 'center',
+          `sortOrder` int NOT NULL DEFAULT 0,
+          `isEnabled` tinyint(1) NOT NULL DEFAULT 1,
+          `updatedBy` int DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `pageSlides_slug_order_idx` (`pageSlug`, `isEnabled`, `sortOrder`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `pageAppearance` (
+          `slug` varchar(80) NOT NULL,
+          `transitionEffect` enum('crossfade','zoom','slide') NOT NULL DEFAULT 'crossfade',
+          `intervalMs` int NOT NULL DEFAULT 6500,
+          `overlayOpacity` decimal(3,2) NOT NULL DEFAULT 0.72,
+          `glassBlurPx` int NOT NULL DEFAULT 18,
+          `themePreset` enum('navy-institutional','slate-editorial','teal-modern','warm-academic') NOT NULL DEFAULT 'navy-institutional',
+          `updatedBy` int DEFAULT NULL,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`slug`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // Expand social_accounts & social_posts safely for rich archive & manual URL import
+    try {
+        if ($pdo->query("SHOW TABLES LIKE 'social_accounts'")->fetch()) {
+            $saCols = $pdo->query("SHOW COLUMNS FROM social_accounts")->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('syncSchedule', $saCols, true)) {
+                $pdo->exec("ALTER TABLE social_accounts ADD COLUMN `syncSchedule` ENUM('manual','hourly','daily','weekly') NOT NULL DEFAULT 'daily' AFTER `status`");
+            }
+            $saPlatformCol = $pdo->query("SHOW COLUMNS FROM social_accounts LIKE 'platform'")->fetch();
+            $saPlatformType = strtolower((string) ($saPlatformCol['Type'] ?? ''));
+            if (str_starts_with($saPlatformType, 'enum(') && !str_contains($saPlatformType, "'website'")) {
+                $pdo->exec("ALTER TABLE social_accounts MODIFY COLUMN `platform` ENUM('facebook','instagram','youtube','tiktok','x','website') NOT NULL");
+            }
+        }
+        if ($pdo->query("SHOW TABLES LIKE 'social_posts'")->fetch()) {
+            $spCols = $pdo->query("SHOW COLUMNS FROM social_posts")->fetchAll(PDO::FETCH_COLUMN);
+            $spPlatformCol = $pdo->query("SHOW COLUMNS FROM social_posts LIKE 'platform'")->fetch();
+            $spPlatformType = strtolower((string) ($spPlatformCol['Type'] ?? ''));
+            if (str_starts_with($spPlatformType, 'enum(') && !str_contains($spPlatformType, "'website'")) {
+                $pdo->exec("ALTER TABLE social_posts MODIFY COLUMN `platform` ENUM('facebook','instagram','youtube','tiktok','x','website') NOT NULL");
+            }
+            $spSectionCol = $pdo->query("SHOW COLUMNS FROM social_posts LIKE 'websiteSection'")->fetch();
+            $spSectionType = strtolower((string) ($spSectionCol['Type'] ?? ''));
+            if (str_starts_with($spSectionType, 'enum(') && !str_contains($spSectionType, "'schools'")) {
+                $pdo->exec("ALTER TABLE social_posts MODIFY COLUMN `websiteSection` ENUM('gallery','news','videos','homepage','impact','schools') DEFAULT NULL");
+            }
+            $spAccountCol = $pdo->query("SHOW COLUMNS FROM social_posts LIKE 'accountId'")->fetch();
+            if ($spAccountCol && strtoupper((string) ($spAccountCol['Null'] ?? '')) !== 'YES') {
+                $pdo->exec("ALTER TABLE social_posts MODIFY COLUMN `accountId` INT DEFAULT NULL");
+            }
+            $addCols = [
+                'title' => "ALTER TABLE social_posts ADD COLUMN `title` VARCHAR(300) DEFAULT NULL AFTER `authorName`",
+                'embedUrl' => "ALTER TABLE social_posts ADD COLUMN `embedUrl` VARCHAR(700) DEFAULT NULL AFTER `thumbnailUrl`",
+                'category' => "ALTER TABLE social_posts ADD COLUMN `category` VARCHAR(120) DEFAULT NULL AFTER `postUrl`",
+                'tags' => "ALTER TABLE social_posts ADD COLUMN `tags` VARCHAR(500) DEFAULT NULL AFTER `category`",
+                'attribution' => "ALTER TABLE social_posts ADD COLUMN `attribution` VARCHAR(255) DEFAULT NULL AFTER `tags`",
+                'schoolName' => "ALTER TABLE social_posts ADD COLUMN `schoolName` VARCHAR(255) DEFAULT NULL AFTER `attribution`",
+                'displayOrder' => "ALTER TABLE social_posts ADD COLUMN `displayOrder` INT NOT NULL DEFAULT 0 AFTER `websiteSection`",
+                'isFeatured' => "ALTER TABLE social_posts ADD COLUMN `isFeatured` TINYINT(1) NOT NULL DEFAULT 0 AFTER `displayOrder`",
+                'approvedBy' => "ALTER TABLE social_posts ADD COLUMN `approvedBy` INT DEFAULT NULL AFTER `isFeatured`",
+                'approvedAt' => "ALTER TABLE social_posts ADD COLUMN `approvedAt` DATETIME DEFAULT NULL AFTER `approvedBy`",
+                'updatedBy' => "ALTER TABLE social_posts ADD COLUMN `updatedBy` INT DEFAULT NULL AFTER `approvedAt`",
+            ];
+            foreach ($addCols as $colName => $ddl) {
+                if (!in_array($colName, $spCols, true)) {
+                    $pdo->exec($ddl);
+                }
+            }
+        }
+    } catch (Throwable $ignored) {
+        // Ignore if database user lacks ALTER privileges on pre-migrated production schema
+    }
+
+    ensureCmsAndResidentSchema($pdo);
+
+    $migrated = true;
+}
+
+function ensureCmsAndResidentSchema(PDO $pdo): void
+{
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `partners` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `name` varchar(255) NOT NULL,
+          `shortName` varchar(80) NOT NULL,
+          `role` varchar(255) NOT NULL,
+          `category` varchar(80) NOT NULL DEFAULT 'Institutional Partner',
+          `description` text DEFAULT NULL,
+          `logoUrl` varchar(700) DEFAULT NULL,
+          `websiteUrl` varchar(700) DEFAULT NULL,
+          `contactEmail` varchar(320) DEFAULT NULL,
+          `displayOrder` int NOT NULL DEFAULT 0,
+          `status` enum('draft','published','archived') NOT NULL DEFAULT 'published',
+          `archivedAt` timestamp NULL DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `partners_name_unique` (`name`),
+          KEY `partners_status_order_idx` (`status`, `displayOrder`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `resources` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `title` varchar(255) NOT NULL,
+          `category` varchar(120) NOT NULL,
+          `fileType` varchar(40) NOT NULL DEFAULT 'Guide',
+          `description` text DEFAULT NULL,
+          `fileLabel` varchar(120) DEFAULT NULL,
+          `fileUrl` varchar(700) NOT NULL,
+          `accessLevel` enum('public','residents_only') NOT NULL DEFAULT 'public',
+          `downloadCount` int NOT NULL DEFAULT 0,
+          `displayOrder` int NOT NULL DEFAULT 0,
+          `status` enum('draft','published','archived') NOT NULL DEFAULT 'published',
+          `archivedAt` timestamp NULL DEFAULT NULL,
+          `uploadedBy` int DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `resources_title_unique` (`title`),
+          KEY `resources_status_cat_idx` (`status`, `category`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `impactRecords` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `title` varchar(255) NOT NULL,
+          `category` varchar(100) NOT NULL DEFAULT 'Programme Milestone',
+          `metricValue` varchar(80) DEFAULT NULL,
+          `metricLabel` varchar(160) DEFAULT NULL,
+          `description` text NOT NULL,
+          `period` varchar(80) DEFAULT NULL,
+          `sourceNote` varchar(255) DEFAULT NULL,
+          `imageUrl` varchar(700) DEFAULT NULL,
+          `displayOrder` int NOT NULL DEFAULT 0,
+          `status` enum('draft','published','archived') NOT NULL DEFAULT 'published',
+          `archivedAt` timestamp NULL DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `impactRecords_title_unique` (`title`),
+          KEY `impactRecords_status_order_idx` (`status`, `displayOrder`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `galleryAlbums` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `slug` varchar(120) NOT NULL,
+          `title` varchar(255) NOT NULL,
+          `category` varchar(120) DEFAULT NULL,
+          `location` varchar(255) DEFAULT NULL,
+          `eventDate` varchar(120) DEFAULT NULL,
+          `description` text DEFAULT NULL,
+          `coverImageUrl` varchar(700) DEFAULT NULL,
+          `videoUrl` varchar(700) DEFAULT NULL,
+          `credit` varchar(255) DEFAULT NULL,
+          `displayOrder` int NOT NULL DEFAULT 0,
+          `status` enum('draft','published','archived') NOT NULL DEFAULT 'published',
+          `archivedAt` timestamp NULL DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `galleryAlbums_slug_unique` (`slug`),
+          KEY `galleryAlbums_status_order_idx` (`status`, `displayOrder`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `resident_application_history` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `residentTeacherId` int NOT NULL,
+          `actorUserId` int DEFAULT NULL,
+          `action` varchar(80) NOT NULL,
+          `fromStatus` varchar(40) DEFAULT NULL,
+          `toStatus` varchar(40) DEFAULT NULL,
+          `note` text DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `resident_app_hist_teacher_idx` (`residentTeacherId`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `best_practice_attachments` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `practiceId` int NOT NULL,
+          `fileType` enum('image','document','video_link') NOT NULL DEFAULT 'document',
+          `title` varchar(255) NOT NULL,
+          `url` varchar(700) NOT NULL,
+          `mimeType` varchar(120) DEFAULT NULL,
+          `size` int NOT NULL DEFAULT 0,
+          `uploadedBy` int DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `bp_attachments_practice_idx` (`practiceId`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `best_practice_comments` (
+          `id` int NOT NULL AUTO_INCREMENT,
+          `practiceId` int NOT NULL,
+          `userId` int NOT NULL,
+          `residentTeacherId` int DEFAULT NULL,
+          `authorName` varchar(255) NOT NULL,
+          `body` text NOT NULL,
+          `status` enum('visible','reported','hidden','deleted') NOT NULL DEFAULT 'visible',
+          `reportReason` varchar(500) DEFAULT NULL,
+          `reportedBy` int DEFAULT NULL,
+          `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `bp_comments_practice_status_idx` (`practiceId`, `status`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        // Column helpers per table
+        $alterColumnSet = static function (PDO $pdo, string $table, array $columns): void {
+            if (!$pdo->query("SHOW TABLES LIKE " . $pdo->quote($table))->fetch()) return;
+            $existing = $pdo->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($columns as $col => $ddl) {
+                if (!in_array($col, $existing, true)) {
+                    $pdo->exec($ddl);
+                }
+            }
+        };
+
+        $alterColumnSet($pdo, 'schools', [
+            'sector' => "ALTER TABLE `schools` ADD COLUMN `sector` varchar(120) DEFAULT NULL AFTER `district`",
+            'ttc' => "ALTER TABLE `schools` ADD COLUMN `ttc` varchar(120) DEFAULT NULL AFTER `sector`",
+            'contactInfo' => "ALTER TABLE `schools` ADD COLUMN `contactInfo` varchar(255) DEFAULT NULL AFTER `ttc`",
+            'galleryImagesJson' => "ALTER TABLE `schools` ADD COLUMN `galleryImagesJson` text DEFAULT NULL AFTER `imageUrl`",
+            'archivedAt' => "ALTER TABLE `schools` ADD COLUMN `archivedAt` timestamp NULL DEFAULT NULL AFTER `status`",
+        ]);
+        $schoolStatusCol = $pdo->query("SHOW COLUMNS FROM `schools` LIKE 'status'")->fetch();
+        if ($schoolStatusCol && !str_contains(strtolower((string) $schoolStatusCol['Type']), "'archived'")) {
+            $pdo->exec("ALTER TABLE `schools` MODIFY COLUMN `status` enum('draft','published','archived') NOT NULL DEFAULT 'published'");
         }
 
-    } catch (Throwable $e) {
-        error_log('Database schema migration notice: ' . $e->getMessage());
+        $alterColumnSet($pdo, 'newsArticles', [
+            'sourceName' => "ALTER TABLE `newsArticles` ADD COLUMN `sourceName` varchar(160) DEFAULT NULL AFTER `imageUrl`",
+            'sourceUrl' => "ALTER TABLE `newsArticles` ADD COLUMN `sourceUrl` varchar(700) DEFAULT NULL AFTER `sourceName`",
+            'archivedAt' => "ALTER TABLE `newsArticles` ADD COLUMN `archivedAt` timestamp NULL DEFAULT NULL AFTER `publishedAt`",
+        ]);
+        $newsStatusCol = $pdo->query("SHOW COLUMNS FROM `newsArticles` LIKE 'status'")->fetch();
+        if ($newsStatusCol && !str_contains(strtolower((string) $newsStatusCol['Type']), "'archived'")) {
+            $pdo->exec("ALTER TABLE `newsArticles` MODIFY COLUMN `status` enum('draft','published','archived') NOT NULL DEFAULT 'draft'");
+        }
+        $newsBodyCol = $pdo->query("SHOW COLUMNS FROM `newsArticles` LIKE 'body'")->fetch();
+        if ($newsBodyCol && strtolower((string) $newsBodyCol['Type']) === 'text') {
+            $pdo->exec("ALTER TABLE `newsArticles` MODIFY COLUMN `body` mediumtext NOT NULL");
+        }
+
+        $alterColumnSet($pdo, 'galleryItems', [
+            'albumSlug' => "ALTER TABLE `galleryItems` ADD COLUMN `albumSlug` varchar(120) DEFAULT NULL AFTER `category`",
+            'displayOrder' => "ALTER TABLE `galleryItems` ADD COLUMN `displayOrder` int NOT NULL DEFAULT 0 AFTER `albumSlug`",
+            'archivedAt' => "ALTER TABLE `galleryItems` ADD COLUMN `archivedAt` timestamp NULL DEFAULT NULL AFTER `status`",
+        ]);
+
+        $alterColumnSet($pdo, 'alumni', [
+            'cohort' => "ALTER TABLE `alumni` ADD COLUMN `cohort` varchar(80) DEFAULT NULL AFTER `graduationYear`",
+            'position' => "ALTER TABLE `alumni` ADD COLUMN `position` varchar(255) DEFAULT NULL AFTER `cohort`",
+            'photoUrl' => "ALTER TABLE `alumni` ADD COLUMN `photoUrl` varchar(700) DEFAULT NULL AFTER `bio`",
+            'archivedAt' => "ALTER TABLE `alumni` ADD COLUMN `archivedAt` timestamp NULL DEFAULT NULL AFTER `status`",
+        ]);
+        $alumniStatusCol = $pdo->query("SHOW COLUMNS FROM `alumni` LIKE 'status'")->fetch();
+        if ($alumniStatusCol && !str_contains(strtolower((string) $alumniStatusCol['Type']), "'archived'")) {
+            $pdo->exec("ALTER TABLE `alumni` MODIFY COLUMN `status` enum('pending','approved','rejected','archived') NOT NULL DEFAULT 'pending'");
+        }
+
+        $alterColumnSet($pdo, 'contactMessages', [
+            'workflowStatus' => "ALTER TABLE `contactMessages` ADD COLUMN `workflowStatus` enum('new','read','responded','archived') NOT NULL DEFAULT 'new' AFTER `readAt`",
+            'responseNote' => "ALTER TABLE `contactMessages` ADD COLUMN `responseNote` text DEFAULT NULL AFTER `workflowStatus`",
+            'respondedAt' => "ALTER TABLE `contactMessages` ADD COLUMN `respondedAt` datetime DEFAULT NULL AFTER `responseNote`",
+        ]);
+
+        $alterColumnSet($pdo, 'resident_teachers', [
+            'userId' => "ALTER TABLE `resident_teachers` ADD COLUMN `userId` int DEFAULT NULL AFTER `id`",
+            'dateOfBirth' => "ALTER TABLE `resident_teachers` ADD COLUMN `dateOfBirth` date DEFAULT NULL AFTER `gender`",
+            'district' => "ALTER TABLE `resident_teachers` ADD COLUMN `district` varchar(120) DEFAULT NULL AFTER `dateOfBirth`",
+            'sector' => "ALTER TABLE `resident_teachers` ADD COLUMN `sector` varchar(120) DEFAULT NULL AFTER `district`",
+            'hostTtc' => "ALTER TABLE `resident_teachers` ADD COLUMN `hostTtc` varchar(160) DEFAULT NULL AFTER `modelSchool`",
+            'cohort' => "ALTER TABLE `resident_teachers` ADD COLUMN `cohort` varchar(80) DEFAULT NULL AFTER `hostTtc`",
+            'participationYear' => "ALTER TABLE `resident_teachers` ADD COLUMN `participationYear` varchar(40) DEFAULT NULL AFTER `cohort`",
+            'teachingExperience' => "ALTER TABLE `resident_teachers` ADD COLUMN `teachingExperience` varchar(120) DEFAULT NULL AFTER `participationYear`",
+            'qualifications' => "ALTER TABLE `resident_teachers` ADD COLUMN `qualifications` text DEFAULT NULL AFTER `teachingExperience`",
+            'supportingDocsJson' => "ALTER TABLE `resident_teachers` ADD COLUMN `supportingDocsJson` longtext DEFAULT NULL AFTER `photoUrl`",
+            'pendingProfileChangesJson' => "ALTER TABLE `resident_teachers` ADD COLUMN `pendingProfileChangesJson` longtext DEFAULT NULL AFTER `supportingDocsJson`",
+            'rejectionReason' => "ALTER TABLE `resident_teachers` ADD COLUMN `rejectionReason` text DEFAULT NULL AFTER `pendingProfileChangesJson`",
+            'infoRequestNote' => "ALTER TABLE `resident_teachers` ADD COLUMN `infoRequestNote` text DEFAULT NULL AFTER `rejectionReason`",
+            'publicConsent' => "ALTER TABLE `resident_teachers` ADD COLUMN `publicConsent` tinyint(1) NOT NULL DEFAULT 1 AFTER `infoRequestNote`",
+            'publicFieldsJson' => "ALTER TABLE `resident_teachers` ADD COLUMN `publicFieldsJson` text DEFAULT NULL AFTER `publicConsent`",
+        ]);
+        $rtStatusCol = $pdo->query("SHOW COLUMNS FROM `resident_teachers` LIKE 'status'")->fetch();
+        if ($rtStatusCol && (!str_contains(strtolower((string) $rtStatusCol['Type']), "'under_review'") || !str_contains(strtolower((string) $rtStatusCol['Type']), "'suspended'"))) {
+            $pdo->exec("ALTER TABLE `resident_teachers` MODIFY COLUMN `status` enum('draft','pending','under_review','approved','published','rejected','suspended','unpublished') NOT NULL DEFAULT 'pending'");
+        }
+
+        $alterColumnSet($pdo, 'resident_best_practices', [
+            'userId' => "ALTER TABLE `resident_best_practices` ADD COLUMN `userId` int DEFAULT NULL AFTER `teacherId`",
+            'modelSchool' => "ALTER TABLE `resident_best_practices` ADD COLUMN `modelSchool` varchar(255) DEFAULT NULL AFTER `category`",
+            'subject' => "ALTER TABLE `resident_best_practices` ADD COLUMN `subject` varchar(160) DEFAULT NULL AFTER `modelSchool`",
+            'educationLevel' => "ALTER TABLE `resident_best_practices` ADD COLUMN `educationLevel` varchar(120) DEFAULT NULL AFTER `subject`",
+            'cohort' => "ALTER TABLE `resident_best_practices` ADD COLUMN `cohort` varchar(80) DEFAULT NULL AFTER `educationLevel`",
+            'teachingChallenge' => "ALTER TABLE `resident_best_practices` ADD COLUMN `teachingChallenge` text DEFAULT NULL AFTER `description`",
+            'strategy' => "ALTER TABLE `resident_best_practices` ADD COLUMN `strategy` varchar(255) DEFAULT NULL AFTER `teachingChallenge`",
+            'implementationSteps' => "ALTER TABLE `resident_best_practices` ADD COLUMN `implementationSteps` longtext DEFAULT NULL AFTER `strategy`",
+            'learningOutcomes' => "ALTER TABLE `resident_best_practices` ADD COLUMN `learningOutcomes` text DEFAULT NULL AFTER `implementationSteps`",
+            'lessonsLearned' => "ALTER TABLE `resident_best_practices` ADD COLUMN `lessonsLearned` text DEFAULT NULL AFTER `learningOutcomes`",
+            'recommendations' => "ALTER TABLE `resident_best_practices` ADD COLUMN `recommendations` text DEFAULT NULL AFTER `lessonsLearned`",
+            'status' => "ALTER TABLE `resident_best_practices` ADD COLUMN `status` enum('draft','pending_review','changes_requested','approved','published','rejected','archived') NOT NULL DEFAULT 'published' AFTER `mediaType`",
+            'reviewFeedback' => "ALTER TABLE `resident_best_practices` ADD COLUMN `reviewFeedback` text DEFAULT NULL AFTER `status`",
+            'reviewedBy' => "ALTER TABLE `resident_best_practices` ADD COLUMN `reviewedBy` int DEFAULT NULL AFTER `reviewFeedback`",
+            'reviewedAt' => "ALTER TABLE `resident_best_practices` ADD COLUMN `reviewedAt` timestamp NULL DEFAULT NULL AFTER `reviewedBy`",
+            'isFeatured' => "ALTER TABLE `resident_best_practices` ADD COLUMN `isFeatured` tinyint(1) NOT NULL DEFAULT 0 AFTER `reviewedAt`",
+            'displayOrder' => "ALTER TABLE `resident_best_practices` ADD COLUMN `displayOrder` int NOT NULL DEFAULT 0 AFTER `isFeatured`",
+        ]);
+    } catch (Throwable $ignored) {
+        // Ignore if database user lacks DDL permissions in restricted environments
     }
 }
 
@@ -219,6 +581,7 @@ function isPublicWebsiteSetting(string $key): bool
     return in_array($key, [
         'siteName', 'tagline', 'logoUrl', 'contactEmail', 'contactPhone', 'contactAddress',
         'footerText', 'primaryColor', 'accentColor', 'metaTitle', 'metaDescription',
+        'galleryPerPage', 'homeGalleryLimit', 'homePeopleLimit',
     ], true) || preg_match('/^social\.(facebook|instagram|youtube|linkedin|x|tiktok|threads)$/', $key) === 1;
 }
 
@@ -373,14 +736,221 @@ function currentUser(bool $required = true): ?array
     $user = $statement->fetch();
     if ($user && ($user['account_status'] ?? 'active') !== 'active') $user = false;
     if (!$user && $required) throw new ApiError(401, 'Account not found or inactive. Please log in again.');
-    if ($user) $user = array_intersect_key($user, array_flip(['id', 'name', 'username', 'email', 'loginMethod', 'role', 'createdAt', 'updatedAt', 'lastSignedIn']));
+    if ($user) $user = array_intersect_key($user, array_flip(['id', 'name', 'username', 'email', 'loginMethod', 'role', 'account_status', 'account_type', 'createdAt', 'updatedAt', 'lastSignedIn']));
     return $user ?: null;
+}
+
+function userPortalSummary(array $user): ?array
+{
+    $stmt = database()->prepare(
+        'SELECT id, userId, fullName, email, modelSchool, cohort, district, sector, hostTtc, photoUrl, status, rejectionReason, infoRequestNote, pendingProfileChangesJson
+         FROM resident_teachers
+         WHERE userId = ? OR LOWER(email) = LOWER(?)
+         ORDER BY (userId = ?) DESC, id DESC LIMIT 1'
+    );
+    $stmt->execute([(int) ($user['id'] ?? 0), (string) ($user['email'] ?? ''), (int) ($user['id'] ?? 0)]);
+    $row = $stmt->fetch();
+    if (!$row) return null;
+    $row['id'] = (int) $row['id'];
+    $row['pendingProfileChanges'] = $row['pendingProfileChangesJson'] ? (json_decode((string) $row['pendingProfileChangesJson'], true) ?: null) : null;
+    unset($row['pendingProfileChangesJson']);
+    return $row;
+}
+
+function requireApprovedResident(): array
+{
+    $user = currentUser(true);
+    $stmt = database()->prepare(
+        'SELECT * FROM resident_teachers WHERE userId = ? OR LOWER(email) = LOWER(?) ORDER BY (userId = ?) DESC, id DESC LIMIT 1'
+    );
+    $stmt->execute([(int) $user['id'], (string) ($user['email'] ?? ''), (int) $user['id']]);
+    $resident = $stmt->fetch();
+    if (!$resident) {
+        throw new ApiError(403, 'Residents Portal access requires an approved PTRP resident teacher registration.');
+    }
+    $status = (string) ($resident['status'] ?? 'pending');
+    if (!in_array($status, ['approved', 'published'], true)) {
+        $messages = [
+            'draft' => 'Your resident registration is still in draft status and has not been approved yet.',
+            'pending' => 'Your resident application is awaiting administrator approval. Residents Portal access activates once approved.',
+            'under_review' => 'Your resident application is currently under administrator review.',
+            'rejected' => 'Your resident application was not approved.' . (!empty($resident['rejectionReason']) ? ' Reason: ' . $resident['rejectionReason'] : ''),
+            'suspended' => 'Your Residents Portal access is currently suspended. Please contact an administrator.',
+            'unpublished' => 'Your resident portal profile is currently unpublished or deactivated. Please contact an administrator.',
+        ];
+        throw new ApiError(403, $messages[$status] ?? 'Your resident portal access is not active.');
+    }
+    if (empty($resident['userId'])) {
+        database()->prepare('UPDATE resident_teachers SET userId = ? WHERE id = ?')->execute([(int) $user['id'], (int) $resident['id']]);
+        $resident['userId'] = (int) $user['id'];
+    }
+    return ['user' => $user, 'resident' => $resident];
+}
+
+function logAdminActivity(int $adminId, string $action, string $entityType, ?int $entityId, array $details = []): void
+{
+    try {
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$adminId, $action, $entityType, $entityId, json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+    } catch (Throwable $ignored) {
+        // Do not block primary write if audit logging fails
+    }
+}
+
+function sendResidentStatusEmail(?string $toEmail, string $subject, string $bodyText): void
+{
+    if (!$toEmail || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) return;
+    $settings = config();
+    if (empty($settings['smtp_host']) || empty($settings['smtp_username']) || empty($settings['smtp_password'])) return;
+    try {
+        $fromEmail = (string) ($settings['smtp_from_email'] ?? $settings['smtp_username']);
+        $fromName = (string) ($settings['smtp_from_name'] ?? 'PTR Alumni Network');
+        sendSmtpMail([
+            'host' => (string) $settings['smtp_host'],
+            'port' => (int) ($settings['smtp_port'] ?? 587),
+            'encryption' => (string) ($settings['smtp_encryption'] ?? 'tls'),
+            'username' => (string) $settings['smtp_username'],
+            'password' => (string) $settings['smtp_password'],
+            'fromEmail' => $fromEmail,
+            'fromName' => $fromName,
+            'toEmail' => $toEmail,
+            'replyToEmail' => $fromEmail,
+            'replyToName' => $fromName,
+            'subject' => $subject,
+            'body' => $bodyText,
+        ]);
+    } catch (Throwable $ignored) {
+        // Best-effort notification: never fail admin approval/rejection if SMTP is unavailable
+    }
+}
+
+function registerResidentApplication(array $data, ?array $actorUser = null, bool $requirePassword = false): array
+{
+    $fullName = trim((string) ($data['fullName'] ?? ''));
+    if ($fullName === '' || strlen($fullName) > 255) {
+        throw new ApiError(400, 'Full name is required.');
+    }
+    $email = strtolower(trim((string) ($data['email'] ?? '')));
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        throw new ApiError(400, 'Please provide a valid email address.');
+    }
+
+    $password = (string) ($data['password'] ?? '');
+    if ($requirePassword && strlen($password) < 8) {
+        throw new ApiError(400, 'Please create a portal password of at least 8 characters.');
+    }
+    if ($password !== '' && strlen($password) < 8) {
+        throw new ApiError(400, 'Password must be at least 8 characters long.');
+    }
+
+    $gender = $data['gender'] ?? null;
+    if ($gender === '') $gender = null;
+    if ($gender && !in_array($gender, ['male', 'female', 'other', 'prefer_not_to_say'], true)) {
+        throw new ApiError(400, 'Invalid gender value.');
+    }
+
+    $dob = trim((string) ($data['dateOfBirth'] ?? ''));
+    if ($dob !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) {
+        throw new ApiError(400, 'Date of birth must be YYYY-MM-DD.');
+    }
+
+    $supportingDocs = null;
+    if (!empty($data['supportingDocs']) && is_array($data['supportingDocs'])) {
+        $supportingDocs = json_encode($data['supportingDocs'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    $pdo = database();
+    $pdo->beginTransaction();
+    try {
+        $dupRt = $pdo->prepare('SELECT id, status FROM resident_teachers WHERE LOWER(email) = ? LIMIT 1 FOR UPDATE');
+        $dupRt->execute([$email]);
+        $existingRt = $dupRt->fetch();
+        if ($existingRt) {
+            throw new ApiError(409, 'A resident teacher registration with this email already exists.');
+        }
+
+        $userLookup = $pdo->prepare('SELECT id, role, account_type, account_status FROM users WHERE LOWER(email) = ? LIMIT 1 FOR UPDATE');
+        $userLookup->execute([$email]);
+        $existingUser = $userLookup->fetch();
+
+        $userId = null;
+        if ($existingUser) {
+            if (isAdminRole((string) $existingUser['role'])) {
+                throw new ApiError(409, 'This email belongs to an administrator account.');
+            }
+            $userId = (int) $existingUser['id'];
+            if ($password !== '') {
+                $hash = password_hash($password, PASSWORD_DEFAULT);
+                $pdo->prepare("UPDATE users SET name = ?, passwordHash = ?, account_type = 'resident_teacher', account_status = 'inactive' WHERE id = ?")
+                    ->execute([$fullName, $hash, $userId]);
+            } else {
+                $pdo->prepare("UPDATE users SET name = ?, account_type = 'resident_teacher', account_status = 'inactive' WHERE id = ?")
+                    ->execute([$fullName, $userId]);
+            }
+        } else {
+            $hash = $password !== '' ? password_hash($password, PASSWORD_DEFAULT) : null;
+            $pdo->prepare("INSERT INTO users (name, email, passwordHash, role, account_status, account_type, loginMethod) VALUES (?, ?, ?, 'user', 'inactive', 'resident_teacher', 'local')")
+                ->execute([$fullName, $email, $hash]);
+            $userId = (int) $pdo->lastInsertId();
+        }
+
+        $stmt = $pdo->prepare(
+            "INSERT INTO resident_teachers
+             (userId, fullName, email, phone, gender, dateOfBirth, district, sector, modelSchool, hostTtc, cohort, participationYear, teachingExperience, qualifications, position, bestPractice, bestPracticeDescription, subjects, skills, contributions, bio, photoUrl, supportingDocsJson, status, isFeatured, displayOrder)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0)"
+        );
+        $stmt->execute([
+            $userId,
+            $fullName,
+            $email,
+            substr((string) ($data['phone'] ?? ''), 0, 64) ?: null,
+            $gender,
+            $dob !== '' ? $dob : null,
+            substr((string) ($data['district'] ?? ''), 0, 120) ?: null,
+            substr((string) ($data['sector'] ?? ''), 0, 120) ?: null,
+            substr((string) ($data['modelSchool'] ?? ''), 0, 255) ?: null,
+            substr((string) ($data['hostTtc'] ?? ''), 0, 160) ?: null,
+            substr((string) ($data['cohort'] ?? ''), 0, 80) ?: null,
+            substr((string) ($data['participationYear'] ?? ''), 0, 40) ?: null,
+            substr((string) ($data['teachingExperience'] ?? ''), 0, 120) ?: null,
+            substr((string) ($data['qualifications'] ?? ''), 0, 4000) ?: null,
+            substr((string) ($data['position'] ?? ''), 0, 255) ?: null,
+            substr((string) ($data['bestPractice'] ?? ''), 0, 255) ?: null,
+            substr((string) ($data['bestPracticeDescription'] ?? ''), 0, 5000) ?: null,
+            substr((string) ($data['subjects'] ?? ''), 0, 5000) ?: null,
+            substr((string) ($data['skills'] ?? ''), 0, 5000) ?: null,
+            substr((string) ($data['contributions'] ?? ''), 0, 5000) ?: null,
+            substr((string) ($data['bio'] ?? ''), 0, 5000) ?: null,
+            substr((string) ($data['photoUrl'] ?? ''), 0, 700) ?: null,
+            $supportingDocs,
+        ]);
+        $residentId = (int) $pdo->lastInsertId();
+
+        $pdo->prepare('INSERT INTO resident_application_history (residentTeacherId, actorUserId, action, fromStatus, toStatus, note) VALUES (?, ?, ?, NULL, ?, ?)')
+            ->execute([$residentId, $actorUser['id'] ?? $userId, 'submitted', 'pending', 'Resident registration submitted; pending administrator review.']);
+
+        $pdo->commit();
+    } catch (Throwable $err) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $err;
+    }
+
+    notifyAdmins('resident_teacher_submission', 'New resident teacher application', $fullName . ' submitted a resident teacher application awaiting review.', '/admin');
+
+    $fetch = $pdo->prepare('SELECT * FROM resident_teachers WHERE id = ? LIMIT 1');
+    $fetch->execute([$residentId]);
+    return $fetch->fetch();
+}
+
+function isAdminRole(string $role): bool
+{
+    return in_array($role, ['admin', 'super_admin'], true);
 }
 
 function requireAdmin(): array
 {
     $user = currentUser(true);
-    if (($user['role'] ?? '') !== 'admin') throw new ApiError(403, 'Administrator access required.');
+    if (!isAdminRole((string) ($user['role'] ?? ''))) throw new ApiError(403, 'Administrator access required.');
     return $user;
 }
 
@@ -388,22 +958,69 @@ function requireEditor(): array
 {
     $user = currentUser(true);
     $role = (string) ($user['role'] ?? '');
-    if ($role !== 'admin' && $role !== 'editor') throw new ApiError(403, 'Editor or administrator access required.');
+    if (!isAdminRole($role) && $role !== 'editor') throw new ApiError(403, 'Editor or administrator access required.');
     return $user;
 }
 
 function isEditorRoute(string $route, string $method): bool
 {
     if (
-        in_array($route, ['/admin/content', '/admin/banners', '/admin/media', '/admin/navigation'], true)
+        in_array($route, [
+            '/admin/content', '/admin/banners', '/admin/media', '/admin/navigation',
+            '/admin/appearance', '/admin/slides', '/admin/partners', '/admin/resources',
+            '/admin/impact', '/admin/news', '/admin/gallery', '/admin/gallery-albums',
+            '/admin/best-practices', '/admin/resident-best-practices',
+        ], true)
         && in_array($method, ['GET', 'POST'], true)
     ) {
         return true;
     }
 
-    return ($method === 'POST' && $route === '/admin/media/upload')
+    return ($method === 'GET' && preg_match('#^/admin/(?:partners|resources|impact)/\d+$#', $route) === 1)
+        || ($method === 'POST' && in_array($route, ['/admin/media/upload', '/admin/slides/reorder', '/admin/gallery/reorder'], true))
         || ($method === 'PUT' && preg_match('#^/admin/media/\d+$#', $route) === 1)
-        || ($method === 'DELETE' && preg_match('#^/admin/(?:content/\d+|banners/[a-zA-Z0-9_-]{1,80}|navigation/\d+)$#', $route) === 1);
+        || ($method === 'PATCH' && preg_match('#^/admin/(?:partners|resources|impact|news|gallery|gallery-albums|best-practices)/\d+/status$#', $route) === 1)
+        || ($method === 'PATCH' && preg_match('#^/admin/resident-best-practices/\d+/review$#', $route) === 1)
+        || ($method === 'DELETE' && preg_match('#^/admin/(?:content/\d+|banners/[a-zA-Z0-9_-]{1,80}|navigation/\d+|slides/\d+|partners/\d+|resources/\d+|impact/\d+|news/\d+|gallery/\d+|gallery-albums/\d+)$#', $route) === 1);
+}
+
+function generateFormReference(string $formType): string
+{
+    $prefixMap = [
+        'resident_registration' => 'REG',
+        'alumni_membership' => 'ALM',
+        'contact_inquiry' => 'INQ',
+        'portal_profile' => 'MEM',
+    ];
+    $prefix = $prefixMap[$formType] ?? strtoupper(substr(preg_replace('/[^a-zA-Z0-9]/', '', $formType) ?: 'FRM', 0, 4));
+    $random = strtoupper(bin2hex(random_bytes(3)));
+    return sprintf('PTRP-%s-%s-%s', $prefix, date('Y'), $random);
+}
+
+function linkFormAttachments(int $submissionId, array $attachmentIds, ?string $ipHash, ?int $userId): void
+{
+    if (!$attachmentIds) return;
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $attachmentIds), static fn($id) => $id > 0)));
+    if (!$cleanIds) return;
+    $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+    $sql = "UPDATE formAttachments SET submissionId = ? WHERE id IN ($placeholders) AND (submissionId IS NULL OR submissionId = ?)";
+    $params = array_merge([$submissionId], $cleanIds, [$submissionId]);
+    if ($userId !== null) {
+        $sql .= ' AND (uploadedBy = ? OR ipHash = ?)';
+        $params[] = $userId;
+        $params[] = (string) $ipHash;
+    } elseif ($ipHash !== null) {
+        $sql .= ' AND ipHash = ?';
+        $params[] = $ipHash;
+    }
+    database()->prepare($sql)->execute($params);
+}
+
+function loadSubmissionAttachments(int $submissionId): array
+{
+    $stmt = database()->prepare('SELECT id, submissionId, formType, fieldName, originalFilename, url, mimeType, size, createdAt FROM formAttachments WHERE submissionId = ? ORDER BY createdAt ASC, id ASC');
+    $stmt->execute([$submissionId]);
+    return $stmt->fetchAll();
 }
 
 function isPublicResidentTeacherRoute(string $route, string $method): bool
@@ -422,7 +1039,7 @@ function createNotification(int $userId, string $type, string $title, string $me
 
 function notifyAdmins(string $type, string $title, string $message, ?string $link = null): void
 {
-    $admins = database()->query("SELECT id FROM users WHERE role IN ('admin','editor') AND account_status = 'active'")->fetchAll();
+    $admins = database()->query("SELECT id FROM users WHERE role IN ('admin','super_admin','editor') AND account_status = 'active'")->fetchAll();
     foreach ($admins as $admin) {
         createNotification((int) $admin['id'], $type, $title, $message, $link);
     }
@@ -432,9 +1049,11 @@ function cookieOptions(int $expires): array
 {
     $sameSite = (string) (config()['cookie_samesite'] ?? 'Lax');
     if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) $sameSite = 'Lax';
+    $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    $cookiePath = (str_starts_with($reqPath, '/api/') || $reqPath === '/api') ? '/' : (basePath() . '/');
     return [
         'expires' => $expires,
-        'path' => basePath() . '/',
+        'path' => $cookiePath,
         'secure' => isSecureRequest(),
         'httponly' => true,
         'samesite' => $sameSite
@@ -543,7 +1162,8 @@ function routeRequest(): void
     $storagePrefixes = [
         basePath() . '/storage/',
         basePath() . '/manus-storage/',
-        basePath() . '/uploads/'
+        basePath() . '/uploads/',
+        '/uploads/',
     ];
 
     foreach ($storagePrefixes as $prefix) {
@@ -565,8 +1185,14 @@ function routeRequest(): void
         }
     }
 
-    $prefix = basePath() . '/api';
-    $route = str_starts_with($path, $prefix) ? substr($path, strlen($prefix)) : '';
+    $apiPrefixes = array_values(array_unique(array_filter([basePath() . '/api', '/api'])));
+    $route = '';
+    foreach ($apiPrefixes as $prefix) {
+        if (str_starts_with($path, $prefix)) {
+            $route = substr($path, strlen($prefix));
+            break;
+        }
+    }
 
     if ($route === '/health' && $method === 'GET') {
         try {
@@ -663,7 +1289,11 @@ function routeRequest(): void
     // Current logged-in user check
     if ($route === '/auth/me') {
         requireMethod('GET');
-        respond(currentUser(false));
+        $me = currentUser(false);
+        if ($me) {
+            $me['residentProfile'] = userPortalSummary($me);
+        }
+        respond($me);
     }
 
     // Login with Email or Username & Password
@@ -707,6 +1337,26 @@ function routeRequest(): void
             throw new ApiError(401, 'Incorrect email/username or password. Please check your details and try again.');
         }
         if (($user['account_status'] ?? 'active') !== 'active') {
+            $rtCheck = database()->prepare('SELECT status, rejectionReason, infoRequestNote FROM resident_teachers WHERE userId = ? OR LOWER(email) = LOWER(?) LIMIT 1');
+            $rtCheck->execute([(int) $user['id'], (string) ($user['email'] ?? '')]);
+            $rtRow = $rtCheck->fetch();
+            if ($rtRow) {
+                $rtStatus = (string) ($rtRow['status'] ?? '');
+                if ($rtStatus === 'pending') {
+                    throw new ApiError(403, 'Your resident registration is pending administrator approval. Your Residents Portal login will activate once approved.');
+                }
+                if ($rtStatus === 'under_review') {
+                    $note = !empty($rtRow['infoRequestNote']) ? ' Note: ' . $rtRow['infoRequestNote'] : '';
+                    throw new ApiError(403, 'Your resident registration is currently under administrator review.' . $note);
+                }
+                if ($rtStatus === 'rejected') {
+                    $reason = !empty($rtRow['rejectionReason']) ? ' Reason: ' . $rtRow['rejectionReason'] : '';
+                    throw new ApiError(403, 'Your resident application was rejected.' . $reason);
+                }
+                if ($rtStatus === 'suspended') {
+                    throw new ApiError(403, 'Your Residents Portal account has been suspended. Please contact a network administrator.');
+                }
+            }
             throw new ApiError(403, 'This account is inactive. Please contact a network administrator.');
         }
 
@@ -726,6 +1376,9 @@ function routeRequest(): void
             'username' => $user['username'] ?? null,
             'email' => $user['email'],
             'role' => $user['role'],
+            'account_status' => $user['account_status'] ?? 'active',
+            'account_type' => $user['account_type'] ?? 'public',
+            'residentProfile' => userPortalSummary($user),
             'lastSignedIn' => date('c'),
         ]);
     }
@@ -874,9 +1527,41 @@ function routeRequest(): void
     }
     if (preg_match('#^/banners/([a-zA-Z0-9_-]{1,80})$#', $route, $matches) && $method === 'GET') {
         try {
+            $slug = $matches[1];
             $statement = database()->prepare('SELECT slug, eyebrow, title, description, imageUrl, imageAlt, imagePosition, isVisible FROM pageBanners WHERE slug = ? LIMIT 1');
-            $statement->execute([$matches[1]]);
-            respond($statement->fetch() ?: null);
+            $statement->execute([$slug]);
+            $banner = $statement->fetch();
+
+            $slidesStmt = database()->prepare('SELECT id, pageSlug, imageUrl, title, caption, altText, imagePosition, sortOrder, isEnabled FROM pageSlides WHERE pageSlug = ? AND isEnabled = 1 ORDER BY sortOrder ASC, id ASC');
+            $slidesStmt->execute([$slug]);
+            $slides = $slidesStmt->fetchAll();
+
+            $appStmt = database()->prepare('SELECT slug, transitionEffect, intervalMs, overlayOpacity, glassBlurPx, themePreset FROM pageAppearance WHERE slug = ? LIMIT 1');
+            $appStmt->execute([$slug]);
+            $appearance = $appStmt->fetch();
+
+            if (!$banner && !$slides && !$appearance) {
+                respond(null);
+            }
+            $result = $banner ?: [
+                'slug' => $slug,
+                'eyebrow' => '',
+                'title' => '',
+                'description' => '',
+                'imageUrl' => '',
+                'imageAlt' => '',
+                'imagePosition' => 'center',
+                'isVisible' => 1,
+            ];
+            $result['slides'] = $slides ?: [];
+            $result['appearance'] = $appearance ? [
+                'transitionEffect' => $appearance['transitionEffect'],
+                'intervalMs' => (int) $appearance['intervalMs'],
+                'overlayOpacity' => (float) $appearance['overlayOpacity'],
+                'glassBlurPx' => (int) $appearance['glassBlurPx'],
+                'themePreset' => $appearance['themePreset'],
+            ] : null;
+            respond($result);
         } catch (Throwable $error) {
             error_log('PTRP banners endpoint failure: ' . $error->getMessage());
             respond(null);
@@ -969,6 +1654,1019 @@ function routeRequest(): void
     }
 
     // =========================================================================
+    // Interactive A4 Forms - Public & Authenticated Member Endpoints
+    // =========================================================================
+    if ($route === '/forms/upload' && $method === 'POST') {
+        requireSameOrigin();
+        $user = currentUser(false);
+        $ipHash = hash_hmac('sha256', clientIp(), getSessionSecret());
+        if (!$user || !in_array((string) ($user['role'] ?? ''), ['admin', 'super_admin', 'editor'], true)) {
+            $rl = database()->prepare('SELECT COUNT(*) FROM formAttachments WHERE ipHash = ? AND createdAt >= DATE_SUB(NOW(), INTERVAL 1 HOUR)');
+            $rl->execute([$ipHash]);
+            if ((int) $rl->fetchColumn() >= 30) {
+                throw new ApiError(429, 'Too many uploads from this connection. Please try again later.');
+            }
+        }
+        $data = jsonBody();
+        $filename = inputString($data, 'filename', 255, true);
+        $mimeType = inputString($data, 'mimeType', 120, true);
+        $formType = inputString($data, 'formType', 64, true);
+        $fieldName = inputString($data, 'fieldName', 100, true);
+        $base64 = inputString($data, 'base64', 14000000, true);
+        $bytes = base64_decode($base64, true);
+        if ($bytes === false || strlen($bytes) !== (int) ($data['size'] ?? -1) || strlen($bytes) > 10485760) {
+            throw new ApiError(400, 'Upload size validation failed (maximum 10 MB).');
+        }
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->buffer($bytes) ?: '';
+        $allowed = [
+            'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+            'application/pdf',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'text/plain',
+        ];
+        if (!in_array($mimeType, $allowed, true) || ($detected !== $mimeType && !($mimeType === 'application/msword' && $detected === 'application/octet-stream'))) {
+            throw new ApiError(400, 'Unsupported or mismatched file type. Please upload JPG, PNG, WebP, PDF, DOCX, or TXT.');
+        }
+        $directory = uploadDirectory();
+        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+            throw new ApiError(500, 'Upload directory is unavailable.');
+        }
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $key = 'a4_' . bin2hex(random_bytes(16)) . ($extension !== '' ? '.' . preg_replace('/[^a-z0-9]/', '', $extension) : '');
+        if (file_put_contents($directory . '/' . $key, $bytes, LOCK_EX) === false) {
+            throw new ApiError(500, 'Could not save uploaded attachment.');
+        }
+        $url = publicApiUrl(basePath() . '/uploads/' . rawurlencode($key));
+        $stmt = database()->prepare(
+            'INSERT INTO formAttachments (submissionId, formType, fieldName, originalFilename, storageKey, url, mimeType, size, uploadedBy, ipHash)
+             VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([$formType, $fieldName, basename($filename), $key, $url, $mimeType, strlen($bytes), $user['id'] ?? null, $ipHash]);
+        $attachmentId = (int) database()->lastInsertId();
+        respond([
+            'id' => $attachmentId,
+            'formType' => $formType,
+            'fieldName' => $fieldName,
+            'originalFilename' => basename($filename),
+            'url' => $url,
+            'mimeType' => $mimeType,
+            'size' => strlen($bytes),
+        ], 201);
+    }
+
+    if ($route === '/forms/drafts' && $method === 'POST') {
+        requireSameOrigin();
+        $user = currentUser(false);
+        $ipHash = hash_hmac('sha256', clientIp(), getSessionSecret());
+        $data = jsonBody();
+        $formType = inputString($data, 'formType', 64, true);
+        $formTitle = inputString($data, 'formTitle', 255, true);
+        $submitterName = inputString($data, 'submitterName', 255);
+        $submitterEmail = inputString($data, 'submitterEmail', 320);
+        if ($submitterEmail !== null && $submitterEmail !== '' && !filter_var($submitterEmail, FILTER_VALIDATE_EMAIL)) {
+            throw new ApiError(400, 'Please enter a valid email address.');
+        }
+        $signatureUrl = inputString($data, 'signatureUrl', 700);
+        if ($signatureUrl && !cmsUrlIsValid($signatureUrl)) {
+            throw new ApiError(400, 'Invalid signature reference.');
+        }
+        $payload = $data['payload'] ?? [];
+        if (!is_array($payload)) throw new ApiError(400, 'Invalid form payload.');
+        $payloadJson = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($payloadJson === false || strlen($payloadJson) > 5000000) {
+            throw new ApiError(400, 'Form draft payload exceeds limit.');
+        }
+        $attachmentIds = is_array($data['attachmentIds'] ?? null) ? $data['attachmentIds'] : [];
+        $referenceNumber = inputString($data, 'referenceNumber', 40);
+        $editToken = inputString($data, 'editToken', 128);
+
+        if ($referenceNumber) {
+            $find = database()->prepare('SELECT * FROM formSubmissions WHERE referenceNumber = ? LIMIT 1');
+            $find->execute([$referenceNumber]);
+            $existing = $find->fetch();
+            if ($existing) {
+                $isOwner = ($user && (int) $existing['userId'] === (int) $user['id'])
+                    || ($user && isAdminRole((string) ($user['role'] ?? '')))
+                    || ($editToken && $existing['editTokenHash'] && hash_equals((string) $existing['editTokenHash'], hash('sha256', $editToken)));
+                if (!$isOwner) throw new ApiError(403, 'You do not have permission to update this draft.');
+                if ($existing['status'] !== 'draft') throw new ApiError(409, 'Only saved drafts can be edited.');
+
+                database()->prepare(
+                    'UPDATE formSubmissions SET formTitle = ?, submitterName = ?, submitterEmail = ?, payloadJson = ?, signatureUrl = ?, userId = COALESCE(userId, ?) WHERE id = ?'
+                )->execute([$formTitle, $submitterName, $submitterEmail, $payloadJson, $signatureUrl, $user['id'] ?? null, (int) $existing['id']]);
+                linkFormAttachments((int) $existing['id'], $attachmentIds, $ipHash, $user['id'] ?? null);
+                $updated = database()->prepare('SELECT id, referenceNumber, formType, formTitle, submitterName, submitterEmail, status, signatureUrl, submittedAt, updatedAt FROM formSubmissions WHERE id = ?');
+                $updated->execute([(int) $existing['id']]);
+                $row = $updated->fetch();
+                $row['attachments'] = loadSubmissionAttachments((int) $existing['id']);
+                respond($row);
+            }
+        }
+
+        $newRef = generateFormReference((string) $formType);
+        $newEditToken = bin2hex(random_bytes(16));
+        $editTokenHash = hash('sha256', $newEditToken);
+        $stmt = database()->prepare(
+            'INSERT INTO formSubmissions (referenceNumber, editTokenHash, formType, formTitle, userId, submitterName, submitterEmail, status, payloadJson, signatureUrl, ipHash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, \'draft\', ?, ?, ?)'
+        );
+        $stmt->execute([
+            $newRef, $editTokenHash, $formType, $formTitle, $user['id'] ?? null,
+            $submitterName, $submitterEmail, $payloadJson, $signatureUrl, $ipHash
+        ]);
+        $newId = (int) database()->lastInsertId();
+        linkFormAttachments($newId, $attachmentIds, $ipHash, $user['id'] ?? null);
+
+        $fetch = database()->prepare('SELECT id, referenceNumber, formType, formTitle, submitterName, submitterEmail, status, signatureUrl, submittedAt, updatedAt FROM formSubmissions WHERE id = ?');
+        $fetch->execute([$newId]);
+        $row = $fetch->fetch();
+        $row['editToken'] = $newEditToken;
+        $row['attachments'] = loadSubmissionAttachments($newId);
+        respond($row, 201);
+    }
+
+    if ($route === '/forms/drafts/lookup' && $method === 'GET') {
+        $reference = trim((string) ($_GET['reference'] ?? ''));
+        $token = trim((string) ($_GET['token'] ?? ''));
+        if ($reference === '') throw new ApiError(400, 'Reference number is required.');
+        $user = currentUser(false);
+        $stmt = database()->prepare('SELECT * FROM formSubmissions WHERE referenceNumber = ? LIMIT 1');
+        $stmt->execute([$reference]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'No saved form was found for that reference number.');
+        $authorized = ($user && isAdminRole((string) ($user['role'] ?? '')))
+            || ($user && (int) $row['userId'] === (int) $user['id'])
+            || ($token !== '' && $row['editTokenHash'] && hash_equals((string) $row['editTokenHash'], hash('sha256', $token)));
+        if (!$authorized) throw new ApiError(403, 'Authorization token or signed-in owner account is required to open this draft.');
+        $row['payload'] = json_decode((string) $row['payloadJson'], true) ?: [];
+        unset($row['payloadJson'], $row['editTokenHash'], $row['ipHash']);
+        $row['attachments'] = loadSubmissionAttachments((int) $row['id']);
+        respond($row);
+    }
+
+    if ($route === '/forms/my-submissions' && $method === 'GET') {
+        $user = currentUser(true);
+        $stmt = database()->prepare(
+            'SELECT id, referenceNumber, formType, formTitle, submitterName, submitterEmail, status, payloadJson, signatureUrl, linkedEntityType, linkedEntityId, submittedAt, reviewedAt, reviewNotes, createdAt, updatedAt
+             FROM formSubmissions
+             WHERE userId = ? OR (submitterEmail IS NOT NULL AND LOWER(submitterEmail) = LOWER(?))
+             ORDER BY updatedAt DESC LIMIT 100'
+        );
+        $stmt->execute([$user['id'], (string) ($user['email'] ?? '')]);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['payload'] = json_decode((string) $r['payloadJson'], true) ?: [];
+            unset($r['payloadJson']);
+            $r['attachments'] = loadSubmissionAttachments((int) $r['id']);
+        }
+        respond($rows);
+    }
+
+    if ($route === '/forms/submit' && $method === 'POST') {
+        requireSameOrigin();
+        $user = currentUser(false);
+        $ipHash = hash_hmac('sha256', clientIp(), getSessionSecret());
+        $data = jsonBody();
+        $honeypot = inputString($data, 'website', 500);
+        if ($honeypot !== null && $honeypot !== '') {
+            throw new ApiError(400, 'Submission could not be completed. Please review the form and try again.');
+        }
+        if (!$user || !in_array((string) ($user['role'] ?? ''), ['admin', 'super_admin', 'editor'], true)) {
+            $rl = database()->prepare("SELECT COUNT(*) FROM formSubmissions WHERE ipHash = ? AND status != 'draft' AND createdAt >= DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+            $rl->execute([$ipHash]);
+            if ((int) $rl->fetchColumn() >= 15) {
+                throw new ApiError(429, 'Too many form submissions from this connection. Please try again later.');
+            }
+        }
+
+        $formType = inputString($data, 'formType', 64, true);
+        $formTitle = inputString($data, 'formTitle', 255, true);
+        $submitterName = inputString($data, 'submitterName', 255);
+        $submitterEmail = inputString($data, 'submitterEmail', 320);
+        if ($submitterEmail !== null && $submitterEmail !== '' && !filter_var($submitterEmail, FILTER_VALIDATE_EMAIL)) {
+            throw new ApiError(400, 'Please enter a valid email address.');
+        }
+        $signatureUrl = inputString($data, 'signatureUrl', 700);
+        if ($signatureUrl && !cmsUrlIsValid($signatureUrl)) {
+            throw new ApiError(400, 'Invalid signature reference.');
+        }
+        $payload = $data['payload'] ?? [];
+        if (!is_array($payload)) throw new ApiError(400, 'Invalid form payload.');
+        $sanitizedPayload = $payload;
+        unset($sanitizedPayload['password'], $sanitizedPayload['confirmPassword']);
+        $payloadJson = json_encode($sanitizedPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($payloadJson === false || strlen($payloadJson) > 5000000) {
+            throw new ApiError(400, 'Form payload exceeds allowed size.');
+        }
+        $attachmentIds = is_array($data['attachmentIds'] ?? null) ? $data['attachmentIds'] : [];
+        $referenceNumber = inputString($data, 'referenceNumber', 40);
+        $editToken = inputString($data, 'editToken', 128);
+
+        $linkedEntityType = null;
+        $linkedEntityId = null;
+        $deliveryStatus = null;
+        $deliveryMessage = null;
+
+        // Dispatch domain-specific persistence so all existing modules stay in sync
+        if ($formType === 'resident_registration') {
+            $regPayload = array_merge($payload, [
+                'fullName' => trim((string) ($payload['fullName'] ?? $submitterName ?? '')),
+                'email' => strtolower(trim((string) ($payload['email'] ?? $submitterEmail ?? ''))),
+            ]);
+            $createdResident = registerResidentApplication($regPayload, $user, false);
+            $linkedEntityType = 'resident_teachers';
+            $linkedEntityId = (int) $createdResident['id'];
+        } elseif ($formType === 'alumni_membership') {
+            $fullName = trim((string) ($payload['name'] ?? $submitterName ?? ''));
+            $email = strtolower(trim((string) ($payload['email'] ?? $submitterEmail ?? '')));
+            if ($fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new ApiError(400, 'Full name and a valid email address are required.');
+            }
+            $schoolId = null;
+            $schoolName = trim((string) ($payload['school'] ?? ''));
+            if ($schoolName !== '') {
+                $scStmt = database()->prepare('SELECT id FROM schools WHERE LOWER(name) = LOWER(?) LIMIT 1');
+                $scStmt->execute([$schoolName]);
+                $scRow = $scStmt->fetch();
+                if ($scRow) $schoolId = (int) $scRow['id'];
+            }
+            $gradYear = isset($payload['year']) && is_numeric($payload['year']) ? (int) $payload['year'] : null;
+            $bioText = trim((string) ($payload['bio'] ?? ''));
+            $ttcInfo = trim((string) ($payload['ttc'] ?? ''));
+            $districtInfo = trim((string) ($payload['district'] ?? ''));
+            $metaLine = implode(' · ', array_filter([$ttcInfo ? "Host TTC: $ttcInfo" : '', $schoolName ? "School: $schoolName" : '', $districtInfo ? "District: $districtInfo" : '']));
+            $fullBio = trim($metaLine . ($metaLine && $bioText ? "\n\n" : '') . $bioText);
+            $alStmt = database()->prepare('INSERT INTO alumni (fullName, email, phone, graduationYear, schoolId, bio, status) VALUES (?, ?, ?, ?, ?, ?, \'pending\')');
+            $alStmt->execute([$fullName, $email, substr((string) ($payload['phone'] ?? ''), 0, 64) ?: null, $gradYear, $schoolId, $fullBio ?: null]);
+            $linkedEntityType = 'alumni';
+            $linkedEntityId = (int) database()->lastInsertId();
+            notifyAdmins('alumni_membership_submission', 'New alumni membership form', $fullName . ' submitted an A4 Alumni Membership application.', '/admin');
+        } elseif ($formType === 'contact_inquiry') {
+            $senderName = trim((string) ($payload['name'] ?? $submitterName ?? ''));
+            $senderEmail = strtolower(trim((string) ($payload['email'] ?? $submitterEmail ?? '')));
+            $subject = trim((string) ($payload['subject'] ?? 'Official PTR Alumni Network Inquiry'));
+            $messageText = trim((string) ($payload['message'] ?? ''));
+            if ($senderName === '' || !filter_var($senderEmail, FILTER_VALIDATE_EMAIL) || $messageText === '') {
+                throw new ApiError(400, 'Name, valid email, and message are required.');
+            }
+            $submissionKey = strtolower(trim((string) ($data['submissionKey'] ?? '')));
+            if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $submissionKey)) {
+                $submissionKey = sprintf(
+                    '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+                    random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff),
+                    random_int(0, 0x0fff) | 0x4000, random_int(0, 0x3fff) | 0x8000,
+                    random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff)
+                );
+            }
+            $cmInsert = database()->prepare('INSERT INTO contactMessages (submissionKey, senderName, senderEmail, subject, message, ipHash) VALUES (?, ?, ?, ?, ?, ?)');
+            $cmInsert->execute([$submissionKey, $senderName, $senderEmail, substr($subject, 0, 200), substr($messageText, 0, 10000), $ipHash]);
+            $linkedEntityType = 'contactMessages';
+            $linkedEntityId = (int) database()->lastInsertId();
+            $delivery = deliverContactMessage($linkedEntityId);
+            $deliveryStatus = $delivery['deliveryStatus'] ?? null;
+            $deliveryMessage = $delivery['message'] ?? null;
+        }
+
+        // Persist or promote draft in formSubmissions
+        $submissionId = 0;
+        $finalRef = generateFormReference((string) $formType);
+        if ($referenceNumber) {
+            $find = database()->prepare('SELECT * FROM formSubmissions WHERE referenceNumber = ? LIMIT 1');
+            $find->execute([$referenceNumber]);
+            $existing = $find->fetch();
+            if ($existing && $existing['status'] === 'draft') {
+                $isOwner = ($user && (int) $existing['userId'] === (int) $user['id'])
+                    || ($user && isAdminRole((string) ($user['role'] ?? '')))
+                    || ($editToken && $existing['editTokenHash'] && hash_equals((string) $existing['editTokenHash'], hash('sha256', $editToken)));
+                if ($isOwner) {
+                    $submissionId = (int) $existing['id'];
+                    $finalRef = (string) $existing['referenceNumber'];
+                    database()->prepare(
+                        'UPDATE formSubmissions SET formTitle = ?, submitterName = ?, submitterEmail = ?, status = \'submitted\', payloadJson = ?, signatureUrl = ?, linkedEntityType = ?, linkedEntityId = ?, submittedAt = NOW(), userId = COALESCE(userId, ?) WHERE id = ?'
+                    )->execute([$formTitle, $submitterName, $submitterEmail, $payloadJson, $signatureUrl, $linkedEntityType, $linkedEntityId, $user['id'] ?? null, $submissionId]);
+                }
+            }
+        }
+        if ($submissionId === 0) {
+            $ins = database()->prepare(
+                'INSERT INTO formSubmissions (referenceNumber, formType, formTitle, userId, submitterName, submitterEmail, status, payloadJson, signatureUrl, linkedEntityType, linkedEntityId, ipHash, submittedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, \'submitted\', ?, ?, ?, ?, ?, NOW())'
+            );
+            $ins->execute([
+                $finalRef, $formType, $formTitle, $user['id'] ?? null,
+                $submitterName, $submitterEmail, $payloadJson, $signatureUrl,
+                $linkedEntityType, $linkedEntityId, $ipHash
+            ]);
+            $submissionId = (int) database()->lastInsertId();
+        }
+        linkFormAttachments($submissionId, $attachmentIds, $ipHash, $user['id'] ?? null);
+
+        $resp = [
+            'id' => $submissionId,
+            'referenceNumber' => $finalRef,
+            'formType' => $formType,
+            'formTitle' => $formTitle,
+            'status' => 'submitted',
+            'linkedEntityType' => $linkedEntityType,
+            'linkedEntityId' => $linkedEntityId,
+            'attachments' => loadSubmissionAttachments($submissionId),
+        ];
+        if ($deliveryStatus !== null) {
+            $resp['deliveryStatus'] = $deliveryStatus;
+            $resp['deliveryMessage'] = $deliveryMessage;
+        }
+        respond($resp, 201);
+    }
+
+    // =========================================================================
+    // Public Content, Best Practices Library & Residents Portal Endpoints
+    // =========================================================================
+    if ($route === '/analytics/page-views' && $method === 'POST') {
+        $data = jsonBody();
+        $path = inputString($data, 'path', 255, true);
+        $referrer = inputString($data, 'referrer', 500);
+        database()->prepare('INSERT INTO page_views (path, referrer) VALUES (?, ?)')->execute([$path, $referrer]);
+        respond(['success' => true]);
+    }
+
+    if ($route === '/partners' && $method === 'GET') {
+        try {
+            respond(database()->query("SELECT * FROM partners WHERE status = 'published' ORDER BY displayOrder ASC, name ASC")->fetchAll());
+        } catch (Throwable $error) {
+            error_log('PTRP partners endpoint failure: ' . $error->getMessage());
+            respond([]);
+        }
+    }
+
+    if ($route === '/resources' && $method === 'GET') {
+        try {
+            $user = currentUser(false);
+            $allowResidentsOnly = false;
+            if ($user) {
+                if (isAdminRole((string) ($user['role'] ?? '')) || ($user['role'] ?? '') === 'editor') {
+                    $allowResidentsOnly = true;
+                } else {
+                    $rp = userPortalSummary($user);
+                    if ($rp && in_array((string) ($rp['status'] ?? ''), ['approved', 'published'], true)) {
+                        $allowResidentsOnly = true;
+                    }
+                }
+            }
+            $sql = "SELECT * FROM resources WHERE status = 'published'";
+            if (!$allowResidentsOnly) {
+                $sql .= " AND accessLevel = 'public'";
+            }
+            $sql .= " ORDER BY displayOrder ASC, title ASC";
+            respond(database()->query($sql)->fetchAll());
+        } catch (Throwable $error) {
+            error_log('PTRP resources endpoint failure: ' . $error->getMessage());
+            respond([]);
+        }
+    }
+
+    if (preg_match('#^/resources/(\d+)/download$#', $route, $matches) && $method === 'POST') {
+        database()->prepare("UPDATE resources SET downloadCount = downloadCount + 1 WHERE id = ? AND status = 'published'")
+            ->execute([(int) $matches[1]]);
+        respond(['success' => true]);
+    }
+
+    if ($route === '/impact' && $method === 'GET') {
+        try {
+            respond(database()->query("SELECT * FROM impactRecords WHERE status = 'published' ORDER BY displayOrder ASC, id ASC")->fetchAll());
+        } catch (Throwable $error) {
+            error_log('PTRP impact endpoint failure: ' . $error->getMessage());
+            respond([]);
+        }
+    }
+
+    if ($route === '/gallery-albums' && $method === 'GET') {
+        try {
+            respond(database()->query(
+                "SELECT ga.*, (SELECT COUNT(*) FROM galleryItems gi WHERE gi.albumSlug = ga.slug AND gi.status = 'approved') AS photoCount
+                 FROM galleryAlbums ga
+                 WHERE ga.status = 'published'
+                 ORDER BY ga.displayOrder ASC, ga.id ASC"
+            )->fetchAll());
+        } catch (Throwable $error) {
+            error_log('PTRP gallery-albums endpoint failure: ' . $error->getMessage());
+            respond([]);
+        }
+    }
+
+    // ---------- Public Best Practices Library & Moderated Discussions ----------
+    if ($route === '/public/best-practices' && $method === 'GET') {
+        $limit = queryLimit(24, 100);
+        $offset = (int) max(0, $_GET['offset'] ?? 0);
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $school = trim((string) ($_GET['school'] ?? ''));
+        $subject = trim((string) ($_GET['subject'] ?? ''));
+        $level = trim((string) ($_GET['level'] ?? ''));
+        $strategy = trim((string) ($_GET['strategy'] ?? ''));
+        $cohort = trim((string) ($_GET['cohort'] ?? ''));
+        $featured = $_GET['featured'] ?? '';
+
+        $sql = "SELECT rbp.*,
+                       rt.fullName AS teacherName,
+                       rt.photoUrl AS teacherPhoto,
+                       COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS resolvedSchool,
+                       COALESCE(NULLIF(rbp.cohort, ''), rt.cohort) AS resolvedCohort,
+                       (SELECT COUNT(*) FROM best_practice_attachments bpa WHERE bpa.practiceId = rbp.id) AS attachmentCount,
+                       (SELECT COUNT(*) FROM best_practice_comments bpc WHERE bpc.practiceId = rbp.id AND bpc.status = 'visible') AS commentCount
+                FROM resident_best_practices rbp
+                LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id
+                WHERE rbp.status = 'published'";
+        $params = [];
+        if ($search !== '') {
+            $sql .= " AND (rbp.title LIKE ? OR rbp.description LIKE ? OR rbp.teachingChallenge LIKE ? OR rbp.strategy LIKE ? OR rbp.subject LIKE ? OR rt.fullName LIKE ?)";
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like, $like, $like);
+        }
+        if ($school !== '') {
+            $sql .= " AND COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) = ?";
+            $params[] = $school;
+        }
+        if ($subject !== '') {
+            $sql .= " AND (rbp.subject LIKE ? OR rbp.category = ?)";
+            $params[] = '%' . $subject . '%';
+            $params[] = $subject;
+        }
+        if ($level !== '') {
+            $sql .= " AND rbp.educationLevel = ?";
+            $params[] = $level;
+        }
+        if ($strategy !== '') {
+            $sql .= " AND (rbp.category = ? OR rbp.strategy LIKE ?)";
+            $params[] = $strategy;
+            $params[] = '%' . $strategy . '%';
+        }
+        if ($cohort !== '') {
+            $sql .= " AND COALESCE(NULLIF(rbp.cohort, ''), rt.cohort) = ?";
+            $params[] = $cohort;
+        }
+        if ($featured === '1' || $featured === 'true') {
+            $sql .= " AND rbp.isFeatured = 1";
+        }
+        $sql .= " ORDER BY rbp.isFeatured DESC, rbp.displayOrder ASC, COALESCE(rbp.publishedAt, rbp.updatedAt) DESC LIMIT ? OFFSET ?";
+        $params[] = $limit;
+        $params[] = $offset;
+
+        $stmt = database()->prepare($sql);
+        $stmt->execute($params);
+        respond($stmt->fetchAll());
+    }
+
+    if (preg_match('#^/public/best-practices/(\d+)$#', $route, $matches) && $method === 'GET') {
+        $practiceId = (int) $matches[1];
+        $stmt = database()->prepare(
+            "SELECT rbp.*,
+                    rt.fullName AS teacherName,
+                    rt.photoUrl AS teacherPhoto,
+                    rt.position AS teacherPosition,
+                    COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS resolvedSchool,
+                    COALESCE(NULLIF(rbp.cohort, ''), rt.cohort) AS resolvedCohort
+             FROM resident_best_practices rbp
+             LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id
+             WHERE rbp.id = ? AND rbp.status = 'published'
+             LIMIT 1"
+        );
+        $stmt->execute([$practiceId]);
+        $practice = $stmt->fetch();
+        if (!$practice) throw new ApiError(404, 'Published best practice not found.');
+
+        $attStmt = database()->prepare('SELECT * FROM best_practice_attachments WHERE practiceId = ? ORDER BY id ASC');
+        $attStmt->execute([$practiceId]);
+        $practice['attachments'] = $attStmt->fetchAll();
+
+        $comStmt = database()->prepare(
+            "SELECT id, practiceId, userId, residentTeacherId, authorName, body, status, createdAt
+             FROM best_practice_comments
+             WHERE practiceId = ? AND status = 'visible'
+             ORDER BY createdAt ASC"
+        );
+        $comStmt->execute([$practiceId]);
+        $practice['comments'] = $comStmt->fetchAll();
+
+        $relStmt = database()->prepare(
+            "SELECT rbp.id, rbp.title, rbp.category, rbp.subject, rbp.educationLevel, COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS resolvedSchool, rt.fullName AS teacherName, rbp.publishedAt
+             FROM resident_best_practices rbp
+             LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id
+             WHERE rbp.status = 'published' AND rbp.id != ? AND (rbp.category = ? OR rbp.subject = ?)
+             ORDER BY rbp.isFeatured DESC, COALESCE(rbp.publishedAt, rbp.updatedAt) DESC LIMIT 3"
+        );
+        $relStmt->execute([$practiceId, (string) ($practice['category'] ?? ''), (string) ($practice['subject'] ?? '')]);
+        $practice['related'] = $relStmt->fetchAll();
+
+        respond($practice);
+    }
+
+    if (preg_match('#^/public/best-practices/(\d+)/comments$#', $route, $matches) && $method === 'POST') {
+        requireSameOrigin();
+        $practiceId = (int) $matches[1];
+        $check = database()->prepare("SELECT id, title, userId, teacherId FROM resident_best_practices WHERE id = ? AND status = 'published' LIMIT 1");
+        $check->execute([$practiceId]);
+        $practice = $check->fetch();
+        if (!$practice) throw new ApiError(404, 'Published best practice not found.');
+
+        $user = currentUser(true);
+        $residentId = null;
+        $authorName = (string) ($user['name'] ?? 'PTRP Member');
+        if (!isAdminRole((string) ($user['role'] ?? '')) && ($user['role'] ?? '') !== 'editor') {
+            $ctx = requireApprovedResident();
+            $residentId = (int) $ctx['resident']['id'];
+            $authorName = (string) ($ctx['resident']['fullName'] ?? $authorName);
+        }
+
+        $data = jsonBody();
+        $body = inputString($data, 'body', 3000, true);
+
+        $ins = database()->prepare(
+            "INSERT INTO best_practice_comments (practiceId, userId, residentTeacherId, authorName, body, status)
+             VALUES (?, ?, ?, ?, ?, 'visible')"
+        );
+        $ins->execute([$practiceId, (int) $user['id'], $residentId, $authorName, $body]);
+        $commentId = (int) database()->lastInsertId();
+
+        if (!empty($practice['userId']) && (int) $practice['userId'] !== (int) $user['id']) {
+            createNotification((int) $practice['userId'], 'practice_comment', 'New comment on your best practice', $authorName . ' commented on "' . $practice['title'] . '".', '/practices/' . $practiceId);
+        }
+
+        $fetch = database()->prepare('SELECT * FROM best_practice_comments WHERE id = ? LIMIT 1');
+        $fetch->execute([$commentId]);
+        respond($fetch->fetch(), 201);
+    }
+
+    if (preg_match('#^/public/best-practices/comments/(\d+)/report$#', $route, $matches) && $method === 'POST') {
+        requireSameOrigin();
+        $user = currentUser(true);
+        $commentId = (int) $matches[1];
+        $data = jsonBody();
+        $reason = inputString($data, 'reason', 500, true);
+
+        $stmt = database()->prepare("UPDATE best_practice_comments SET status = 'reported', reportReason = ?, reportedBy = ? WHERE id = ?");
+        $stmt->execute([$reason, (int) $user['id'], $commentId]);
+        if ($stmt->rowCount() === 0) throw new ApiError(404, 'Comment not found.');
+
+        notifyAdmins('reported_comment', 'Reported best practice comment', 'A comment (#' . $commentId . ') was reported: ' . $reason, '/admin');
+        respond(['success' => true, 'message' => 'Comment flagged for moderator review.']);
+    }
+
+    // ---------- Protected Residents Portal Endpoints ----------
+    if ($route === '/resident-portal/access-status' && $method === 'GET') {
+        $user = currentUser(false);
+        if (!$user) {
+            respond(['authenticated' => false, 'canAccessPortal' => false, 'status' => 'unauthenticated']);
+        }
+        $summary = userPortalSummary($user);
+        if (!$summary) {
+            respond(['authenticated' => true, 'canAccessPortal' => false, 'status' => 'not_registered']);
+        }
+        $canAccess = in_array((string) ($summary['status'] ?? ''), ['approved', 'published'], true);
+        respond([
+            'authenticated' => true,
+            'canAccessPortal' => $canAccess,
+            'status' => $summary['status'],
+            'residentId' => $summary['id'],
+            'fullName' => $summary['fullName'],
+            'modelSchool' => $summary['modelSchool'],
+            'cohort' => $summary['cohort'],
+            'photoUrl' => $summary['photoUrl'],
+            'rejectionReason' => $summary['rejectionReason'],
+            'infoRequestNote' => $summary['infoRequestNote'],
+            'pendingProfileChanges' => $summary['pendingProfileChanges'],
+        ]);
+    }
+
+    if ($route === '/resident-portal/dashboard' && $method === 'GET') {
+        $ctx = requireApprovedResident();
+        $user = $ctx['user'];
+        $resident = $ctx['resident'];
+        $residentId = (int) $resident['id'];
+
+        $countsStmt = database()->prepare(
+            "SELECT
+                COUNT(*) AS totalPractices,
+                COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) AS draftPractices,
+                COALESCE(SUM(CASE WHEN status = 'pending_review' THEN 1 ELSE 0 END), 0) AS pendingPractices,
+                COALESCE(SUM(CASE WHEN status = 'changes_requested' THEN 1 ELSE 0 END), 0) AS changesRequestedPractices,
+                COALESCE(SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END), 0) AS publishedPractices
+             FROM resident_best_practices WHERE teacherId = ?"
+        );
+        $countsStmt->execute([$residentId]);
+        $stats = array_map('intval', $countsStmt->fetch() ?: []);
+
+        $unreadStmt = database()->prepare('SELECT COUNT(*) FROM notifications WHERE userId = ? AND readAt IS NULL');
+        $unreadStmt->execute([(int) $user['id']]);
+        $stats['unreadNotifications'] = (int) $unreadStmt->fetchColumn();
+
+        $myPracticesStmt = database()->prepare('SELECT * FROM resident_best_practices WHERE teacherId = ? ORDER BY updatedAt DESC LIMIT 10');
+        $myPracticesStmt->execute([$residentId]);
+
+        $recentPublished = database()->query(
+            "SELECT rbp.id, rbp.title, rbp.category, rbp.subject, rbp.educationLevel, COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS resolvedSchool, rt.fullName AS teacherName, rbp.publishedAt
+             FROM resident_best_practices rbp
+             LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id
+             WHERE rbp.status = 'published'
+             ORDER BY COALESCE(rbp.publishedAt, rbp.updatedAt) DESC LIMIT 6"
+        )->fetchAll();
+
+        $notifStmt = database()->prepare('SELECT * FROM notifications WHERE userId = ? ORDER BY createdAt DESC LIMIT 12');
+        $notifStmt->execute([(int) $user['id']]);
+
+        $resident['supportingDocs'] = $resident['supportingDocsJson'] ? (json_decode((string) $resident['supportingDocsJson'], true) ?: []) : [];
+        $resident['pendingProfileChanges'] = $resident['pendingProfileChangesJson'] ? (json_decode((string) $resident['pendingProfileChangesJson'], true) ?: null) : null;
+        unset($resident['supportingDocsJson'], $resident['pendingProfileChangesJson']);
+
+        respond([
+            'resident' => $resident,
+            'stats' => $stats,
+            'myPractices' => $myPracticesStmt->fetchAll(),
+            'recentPublished' => $recentPublished,
+            'notifications' => $notifStmt->fetchAll(),
+        ]);
+    }
+
+    if ($route === '/resident-portal/profile' && $method === 'GET') {
+        $ctx = requireApprovedResident();
+        $resident = $ctx['resident'];
+        $resident['supportingDocs'] = $resident['supportingDocsJson'] ? (json_decode((string) $resident['supportingDocsJson'], true) ?: []) : [];
+        $resident['pendingProfileChanges'] = $resident['pendingProfileChangesJson'] ? (json_decode((string) $resident['pendingProfileChangesJson'], true) ?: null) : null;
+        unset($resident['supportingDocsJson'], $resident['pendingProfileChangesJson']);
+        respond($resident);
+    }
+
+    if ($route === '/resident-portal/profile' && $method === 'PUT') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $user = $ctx['user'];
+        $resident = $ctx['resident'];
+        $residentId = (int) $resident['id'];
+        $data = jsonBody();
+
+        $phone = array_key_exists('phone', $data) ? substr(trim((string) $data['phone']), 0, 64) : $resident['phone'];
+        $district = array_key_exists('district', $data) ? substr(trim((string) $data['district']), 0, 120) : $resident['district'];
+        $sector = array_key_exists('sector', $data) ? substr(trim((string) $data['sector']), 0, 120) : $resident['sector'];
+        $position = array_key_exists('position', $data) ? substr(trim((string) $data['position']), 0, 255) : $resident['position'];
+        $subjects = array_key_exists('subjects', $data) ? substr(trim((string) $data['subjects']), 0, 5000) : $resident['subjects'];
+        $skills = array_key_exists('skills', $data) ? substr(trim((string) $data['skills']), 0, 5000) : $resident['skills'];
+        $contributions = array_key_exists('contributions', $data) ? substr(trim((string) $data['contributions']), 0, 5000) : $resident['contributions'];
+        $bio = array_key_exists('bio', $data) ? substr(trim((string) $data['bio']), 0, 5000) : $resident['bio'];
+        $teachingExperience = array_key_exists('teachingExperience', $data) ? substr(trim((string) $data['teachingExperience']), 0, 120) : $resident['teachingExperience'];
+        $qualifications = array_key_exists('qualifications', $data) ? substr(trim((string) $data['qualifications']), 0, 4000) : $resident['qualifications'];
+        $photoUrl = array_key_exists('photoUrl', $data) ? substr(trim((string) $data['photoUrl']), 0, 700) : $resident['photoUrl'];
+        if ($photoUrl && !cmsUrlIsValid($photoUrl)) throw new ApiError(400, 'Invalid photo URL.');
+
+        $supportingDocsJson = $resident['supportingDocsJson'];
+        if (array_key_exists('supportingDocs', $data) && is_array($data['supportingDocs'])) {
+            $supportingDocsJson = json_encode($data['supportingDocs'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        $publicConsent = array_key_exists('publicConsent', $data) ? (!empty($data['publicConsent']) ? 1 : 0) : (int) ($resident['publicConsent'] ?? 1);
+        $publicFieldsJson = $resident['publicFieldsJson'] ?? null;
+        if (array_key_exists('publicFields', $data) && is_array($data['publicFields'])) {
+            $allowedFields = [
+                'showEmail' => !empty($data['publicFields']['showEmail']),
+                'showPhone' => !empty($data['publicFields']['showPhone']),
+                'showPhoto' => !array_key_exists('showPhoto', $data['publicFields']) || !empty($data['publicFields']['showPhoto']),
+                'showBio' => !array_key_exists('showBio', $data['publicFields']) || !empty($data['publicFields']['showBio']),
+                'showSchool' => !array_key_exists('showSchool', $data['publicFields']) || !empty($data['publicFields']['showSchool']),
+            ];
+            $publicFieldsJson = json_encode($allowedFields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        // Controlled institutional fields (modelSchool, cohort, fullName) require admin review if changed
+        $requestedChanges = [];
+        if (isset($data['requestedModelSchool']) && trim((string) $data['requestedModelSchool']) !== '' && trim((string) $data['requestedModelSchool']) !== (string) $resident['modelSchool']) {
+            $requestedChanges['modelSchool'] = substr(trim((string) $data['requestedModelSchool']), 0, 255);
+        }
+        if (isset($data['requestedCohort']) && trim((string) $data['requestedCohort']) !== '' && trim((string) $data['requestedCohort']) !== (string) $resident['cohort']) {
+            $requestedChanges['cohort'] = substr(trim((string) $data['requestedCohort']), 0, 80);
+        }
+        $pendingChangesJson = $requestedChanges ? json_encode($requestedChanges, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $resident['pendingProfileChangesJson'];
+
+        database()->prepare(
+            'UPDATE resident_teachers SET phone=?, district=?, sector=?, position=?, subjects=?, skills=?, contributions=?, bio=?, teachingExperience=?, qualifications=?, photoUrl=?, supportingDocsJson=?, pendingProfileChangesJson=?, publicConsent=?, publicFieldsJson=? WHERE id=?'
+        )->execute([
+            $phone ?: null, $district ?: null, $sector ?: null, $position ?: null,
+            $subjects ?: null, $skills ?: null, $contributions ?: null, $bio ?: null,
+            $teachingExperience ?: null, $qualifications ?: null, $photoUrl ?: null,
+            $supportingDocsJson, $pendingChangesJson, $publicConsent, $publicFieldsJson, $residentId,
+        ]);
+
+        if ($requestedChanges) {
+            notifyAdmins('resident_profile_change_request', 'Resident school/cohort change request', ($resident['fullName'] ?? 'A resident') . ' requested updates to school/cohort details.', '/admin');
+        }
+
+        $fetch = database()->prepare('SELECT * FROM resident_teachers WHERE id = ? LIMIT 1');
+        $fetch->execute([$residentId]);
+        $updated = $fetch->fetch();
+        $updated['supportingDocs'] = $updated['supportingDocsJson'] ? (json_decode((string) $updated['supportingDocsJson'], true) ?: []) : [];
+        $updated['pendingProfileChanges'] = $updated['pendingProfileChangesJson'] ? (json_decode((string) $updated['pendingProfileChangesJson'], true) ?: null) : null;
+        $updated['publicFields'] = $updated['publicFieldsJson'] ? (json_decode((string) $updated['publicFieldsJson'], true) ?: null) : null;
+        unset($updated['supportingDocsJson'], $updated['pendingProfileChangesJson'], $updated['publicFieldsJson']);
+        respond($updated);
+    }
+
+    if ($route === '/resident-portal/upload' && $method === 'POST') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $user = $ctx['user'];
+        $data = jsonBody();
+        $filename = inputString($data, 'filename', 255, true);
+        $mimeType = inputString($data, 'mimeType', 120, true);
+        $altText = inputString($data, 'altText', 255);
+        $base64 = inputString($data, 'base64', 14000000, true);
+        $bytes = base64_decode($base64, true);
+        if ($bytes === false || strlen($bytes) !== (int) ($data['size'] ?? -1) || strlen($bytes) > 10485760) {
+            throw new ApiError(400, 'Upload size validation failed (max 10 MB).');
+        }
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->buffer($bytes) ?: '';
+        $allowed = ['image/png','image/jpeg','image/webp','image/gif','application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation','text/plain'];
+        if (!in_array($mimeType, $allowed, true) || ($detected !== $mimeType && !($mimeType === 'application/msword' && $detected === 'application/octet-stream'))) {
+            throw new ApiError(400, 'Unsupported file type. Allowed: JPG, PNG, WebP, PDF, DOC/DOCX, PPT/PPTX, TXT.');
+        }
+        $directory = uploadDirectory();
+        if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
+            throw new ApiError(500, 'Upload directory unavailable.');
+        }
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $key = 'res_' . bin2hex(random_bytes(16)) . ($extension !== '' ? '.' . preg_replace('/[^a-z0-9]/', '', $extension) : '');
+        if (file_put_contents($directory . '/' . $key, $bytes, LOCK_EX) === false) {
+            throw new ApiError(500, 'Could not save uploaded file.');
+        }
+        $url = publicApiUrl(basePath() . '/uploads/' . rawurlencode($key));
+        database()->prepare("INSERT INTO mediaAssets (filename, storageKey, url, mimeType, size, altText, status, uploadedBy) VALUES (?, ?, ?, ?, ?, ?, 'approved', ?)")
+            ->execute([basename($filename), $key, $url, $mimeType, strlen($bytes), $altText, (int) $user['id']]);
+        respond(['id' => (int) database()->lastInsertId(), 'filename' => basename($filename), 'url' => $url, 'mimeType' => $mimeType, 'size' => strlen($bytes)], 201);
+    }
+
+    if ($route === '/resident-portal/best-practices' && $method === 'GET') {
+        $ctx = requireApprovedResident();
+        $residentId = (int) $ctx['resident']['id'];
+        $stmt = database()->prepare('SELECT * FROM resident_best_practices WHERE teacherId = ? ORDER BY updatedAt DESC');
+        $stmt->execute([$residentId]);
+        $rows = $stmt->fetchAll();
+        $attStmt = database()->prepare('SELECT * FROM best_practice_attachments WHERE practiceId = ? ORDER BY id ASC');
+        foreach ($rows as &$r) {
+            $attStmt->execute([(int) $r['id']]);
+            $r['attachments'] = $attStmt->fetchAll();
+        }
+        respond($rows);
+    }
+
+    if ($route === '/resident-portal/best-practices' && $method === 'POST') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $user = $ctx['user'];
+        $resident = $ctx['resident'];
+        $data = jsonBody();
+
+        $title = inputString($data, 'title', 255, true);
+        $category = inputString($data, 'category', 120, true);
+        $description = inputString($data, 'description', 10000, true);
+        $modelSchool = inputString($data, 'modelSchool', 255) ?: ($resident['modelSchool'] ?? null);
+        $subject = inputString($data, 'subject', 160);
+        $educationLevel = inputString($data, 'educationLevel', 120);
+        $cohort = inputString($data, 'cohort', 80) ?: ($resident['cohort'] ?? null);
+        $teachingChallenge = inputString($data, 'teachingChallenge', 8000);
+        $strategy = inputString($data, 'strategy', 255);
+        $implementationSteps = inputString($data, 'implementationSteps', 20000);
+        $learningOutcomes = inputString($data, 'learningOutcomes', 8000);
+        $lessonsLearned = inputString($data, 'lessonsLearned', 8000);
+        $recommendations = inputString($data, 'recommendations', 8000);
+        $mediaUrl = inputString($data, 'mediaUrl', 700);
+        $mediaType = $data['mediaType'] ?? null;
+        if ($mediaType && !in_array($mediaType, ['image', 'video', 'document'], true)) throw new ApiError(400, 'Invalid media type.');
+
+        // Residents can NEVER publish directly — only 'draft' or 'pending_review'
+        $requestedStatus = (string) ($data['status'] ?? 'draft');
+        $status = $requestedStatus === 'pending_review' ? 'pending_review' : 'draft';
+
+        $stmt = database()->prepare(
+            'INSERT INTO resident_best_practices
+             (teacherId, userId, title, category, modelSchool, subject, educationLevel, cohort, description, teachingChallenge, strategy, implementationSteps, learningOutcomes, lessonsLearned, recommendations, mediaUrl, mediaType, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            (int) $resident['id'], (int) $user['id'], $title, $category, $modelSchool, $subject, $educationLevel, $cohort,
+            $description, $teachingChallenge, $strategy, $implementationSteps, $learningOutcomes, $lessonsLearned, $recommendations,
+            $mediaUrl, $mediaType, $status,
+        ]);
+        $practiceId = (int) database()->lastInsertId();
+
+        if (!empty($data['attachments']) && is_array($data['attachments'])) {
+            $attIns = database()->prepare('INSERT INTO best_practice_attachments (practiceId, fileType, title, url, mimeType, size, uploadedBy) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            foreach ($data['attachments'] as $att) {
+                if (!is_array($att) || empty($att['url'])) continue;
+                $attType = in_array($att['fileType'] ?? '', ['image', 'document', 'video_link'], true) ? $att['fileType'] : 'document';
+                $attIns->execute([
+                    $practiceId, $attType, substr((string) ($att['title'] ?? 'Supporting resource'), 0, 255),
+                    substr((string) $att['url'], 0, 700), substr((string) ($att['mimeType'] ?? ''), 0, 120) ?: null,
+                    (int) ($att['size'] ?? 0), (int) $user['id'],
+                ]);
+            }
+        }
+
+        if ($status === 'pending_review') {
+            notifyAdmins('best_practice_submission', 'New best practice submitted for review', ($resident['fullName'] ?? 'A resident') . ' submitted "' . $title . '" for moderation.', '/admin');
+        }
+
+        $fetch = database()->prepare('SELECT * FROM resident_best_practices WHERE id = ? LIMIT 1');
+        $fetch->execute([$practiceId]);
+        $row = $fetch->fetch();
+        $attFetch = database()->prepare('SELECT * FROM best_practice_attachments WHERE practiceId = ? ORDER BY id ASC');
+        $attFetch->execute([$practiceId]);
+        $row['attachments'] = $attFetch->fetchAll();
+        respond($row, 201);
+    }
+
+    if (preg_match('#^/resident-portal/best-practices/(\d+)$#', $route, $matches) && $method === 'PUT') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $user = $ctx['user'];
+        $resident = $ctx['resident'];
+        $practiceId = (int) $matches[1];
+
+        $find = database()->prepare('SELECT * FROM resident_best_practices WHERE id = ? LIMIT 1');
+        $find->execute([$practiceId]);
+        $existing = $find->fetch();
+        if (!$existing) throw new ApiError(404, 'Best practice submission not found.');
+        if ((int) $existing['teacherId'] !== (int) $resident['id']) {
+            throw new ApiError(403, 'You can only edit your own best practice submissions.');
+        }
+        if (!in_array((string) $existing['status'], ['draft', 'changes_requested'], true)) {
+            throw new ApiError(409, 'Only drafts or submissions with requested changes can be edited.');
+        }
+
+        $data = jsonBody();
+        $title = inputString($data, 'title', 255, true);
+        $category = inputString($data, 'category', 120, true);
+        $description = inputString($data, 'description', 10000, true);
+        $modelSchool = inputString($data, 'modelSchool', 255) ?: ($resident['modelSchool'] ?? null);
+        $subject = inputString($data, 'subject', 160);
+        $educationLevel = inputString($data, 'educationLevel', 120);
+        $cohort = inputString($data, 'cohort', 80) ?: ($resident['cohort'] ?? null);
+        $teachingChallenge = inputString($data, 'teachingChallenge', 8000);
+        $strategy = inputString($data, 'strategy', 255);
+        $implementationSteps = inputString($data, 'implementationSteps', 20000);
+        $learningOutcomes = inputString($data, 'learningOutcomes', 8000);
+        $lessonsLearned = inputString($data, 'lessonsLearned', 8000);
+        $recommendations = inputString($data, 'recommendations', 8000);
+        $mediaUrl = inputString($data, 'mediaUrl', 700);
+        $mediaType = $data['mediaType'] ?? null;
+        if ($mediaType && !in_array($mediaType, ['image', 'video', 'document'], true)) throw new ApiError(400, 'Invalid media type.');
+
+        $requestedStatus = (string) ($data['status'] ?? $existing['status']);
+        $nextStatus = $requestedStatus === 'pending_review' ? 'pending_review' : 'draft';
+
+        database()->prepare(
+            'UPDATE resident_best_practices
+             SET title=?, category=?, modelSchool=?, subject=?, educationLevel=?, cohort=?, description=?, teachingChallenge=?, strategy=?, implementationSteps=?, learningOutcomes=?, lessonsLearned=?, recommendations=?, mediaUrl=?, mediaType=?, status=?
+             WHERE id=?'
+        )->execute([
+            $title, $category, $modelSchool, $subject, $educationLevel, $cohort,
+            $description, $teachingChallenge, $strategy, $implementationSteps, $learningOutcomes, $lessonsLearned, $recommendations,
+            $mediaUrl, $mediaType, $nextStatus, $practiceId,
+        ]);
+
+        if (array_key_exists('attachments', $data) && is_array($data['attachments'])) {
+            database()->prepare('DELETE FROM best_practice_attachments WHERE practiceId = ?')->execute([$practiceId]);
+            $attIns = database()->prepare('INSERT INTO best_practice_attachments (practiceId, fileType, title, url, mimeType, size, uploadedBy) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            foreach ($data['attachments'] as $att) {
+                if (!is_array($att) || empty($att['url'])) continue;
+                $attType = in_array($att['fileType'] ?? '', ['image', 'document', 'video_link'], true) ? $att['fileType'] : 'document';
+                $attIns->execute([
+                    $practiceId, $attType, substr((string) ($att['title'] ?? 'Supporting resource'), 0, 255),
+                    substr((string) $att['url'], 0, 700), substr((string) ($att['mimeType'] ?? ''), 0, 120) ?: null,
+                    (int) ($att['size'] ?? 0), (int) $user['id'],
+                ]);
+            }
+        }
+
+        if ($nextStatus === 'pending_review' && $existing['status'] !== 'pending_review') {
+            notifyAdmins('best_practice_submission', 'Best practice submitted for review', ($resident['fullName'] ?? 'A resident') . ' submitted "' . $title . '" for review.', '/admin');
+        }
+
+        $fetch = database()->prepare('SELECT * FROM resident_best_practices WHERE id = ? LIMIT 1');
+        $fetch->execute([$practiceId]);
+        $row = $fetch->fetch();
+        $attFetch = database()->prepare('SELECT * FROM best_practice_attachments WHERE practiceId = ? ORDER BY id ASC');
+        $attFetch->execute([$practiceId]);
+        $row['attachments'] = $attFetch->fetchAll();
+        respond($row);
+    }
+
+    if (preg_match('#^/resident-portal/best-practices/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $practiceId = (int) $matches[1];
+        $find = database()->prepare('SELECT teacherId, status FROM resident_best_practices WHERE id = ? LIMIT 1');
+        $find->execute([$practiceId]);
+        $existing = $find->fetch();
+        if (!$existing) throw new ApiError(404, 'Best practice not found.');
+        if ((int) $existing['teacherId'] !== (int) $ctx['resident']['id']) {
+            throw new ApiError(403, 'You can only delete your own submissions.');
+        }
+        if (!in_array((string) $existing['status'], ['draft', 'rejected', 'changes_requested'], true)) {
+            throw new ApiError(409, 'Published or pending submissions cannot be deleted here.');
+        }
+        database()->prepare('DELETE FROM resident_best_practices WHERE id = ?')->execute([$practiceId]);
+        respond(['success' => true]);
+    }
+
+    if ($route === '/resident-portal/notifications' && $method === 'GET') {
+        $ctx = requireApprovedResident();
+        $stmt = database()->prepare('SELECT * FROM notifications WHERE userId = ? ORDER BY createdAt DESC LIMIT 50');
+        $stmt->execute([(int) $ctx['user']['id']]);
+        respond($stmt->fetchAll());
+    }
+
+    if (preg_match('#^/resident-portal/notifications/(\d+)/read$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $ctx = requireApprovedResident();
+        $stmt = database()->prepare('UPDATE notifications SET readAt = COALESCE(readAt, NOW()) WHERE id = ? AND userId = ?');
+        $stmt->execute([(int) $matches[1], (int) $ctx['user']['id']]);
+        respond(['success' => true]);
+    }
+
+    // =========================================================================
+    // Social Media Integration - Public endpoints
+    // =========================================================================
+    if ($route === '/social/platforms' && $method === 'GET') {
+        $settings = config();
+        $platforms = [
+            'facebook' => [
+                'name' => 'Facebook',
+                'icon' => 'facebook',
+                'configured' => !empty($settings['social_facebook_app_id']) && !empty($settings['social_facebook_app_secret']),
+                'oauthUrl' => null,
+            ],
+            'instagram' => [
+                'name' => 'Instagram',
+                'icon' => 'instagram',
+                'configured' => !empty($settings['social_instagram_app_id']) && !empty($settings['social_instagram_app_secret']),
+                'oauthUrl' => null,
+            ],
+            'youtube' => [
+                'name' => 'YouTube',
+                'icon' => 'youtube',
+                'configured' => !empty($settings['social_youtube_api_key']),
+                'oauthUrl' => null,
+            ],
+            'tiktok' => [
+                'name' => 'TikTok',
+                'icon' => 'tiktok',
+                'configured' => !empty($settings['social_tiktok_app_id']) && !empty($settings['social_tiktok_app_secret']),
+                'oauthUrl' => null,
+            ],
+        ];
+        respond($platforms);
+    }
+
+    if ($route === '/social/posts' && $method === 'GET') {
+        $limit = queryLimit(40, 150);
+        $platform = $_GET['platform'] ?? null;
+        $section = $_GET['section'] ?? null;
+        $category = $_GET['category'] ?? null;
+        $featured = $_GET['featured'] ?? null;
+        $school = $_GET['school'] ?? null;
+
+        $sql = "SELECT sp.*, COALESCE(sa.accountName, sp.authorName, 'PTR Alumni Network') AS accountName, COALESCE(sa.platform, sp.platform) AS accountPlatform
+                FROM social_posts sp
+                LEFT JOIN social_accounts sa ON sp.accountId = sa.id
+                WHERE sp.websiteStatus IN ('approved','published')";
+        $params = [];
+        if ($platform) {
+            $sql .= " AND sp.platform = ?";
+            $params[] = $platform;
+        }
+        if ($section) {
+            $sql .= " AND sp.websiteSection = ?";
+            $params[] = $section;
+        }
+        if ($category) {
+            $sql .= " AND sp.category = ?";
+            $params[] = $category;
+        }
+        if ($featured === '1' || $featured === 'true') {
+            $sql .= " AND sp.isFeatured = 1";
+        }
+        if ($school) {
+            $sql .= " AND (sp.schoolName = ? OR sp.message LIKE ?)";
+            $params[] = $school;
+            $params[] = '%' . $school . '%';
+        }
+        $sql .= " ORDER BY sp.isFeatured DESC, sp.displayOrder ASC, COALESCE(sp.publishedAt, sp.createdAt) DESC LIMIT ?";
+        $params[] = $limit;
+
+        $statement = database()->prepare($sql);
+        $statement->execute($params);
+        respond($statement->fetchAll());
+    }
+
+    // =========================================================================
     // Administrator-Protected Endpoints
     // =========================================================================
     if (isEditorRoute($route, $method)) {
@@ -985,11 +2683,37 @@ function routeRequest(): void
             $where = 'WHERE readAt IS NULL';
         } elseif ($status === 'read') {
             $where = 'WHERE readAt IS NOT NULL';
+        } elseif (in_array($status, ['new', 'responded', 'archived'], true)) {
+            $where = 'WHERE workflowStatus = ' . database()->quote($status);
         } elseif (in_array($status, ['pending', 'sending', 'sent', 'failed'], true)) {
             $where = 'WHERE deliveryStatus = ' . database()->quote($status);
         }
-        respond(database()->query("SELECT id, senderName, senderEmail, subject, message, deliveryStatus, deliveryError, deliveryAttempts, lastAttemptAt, deliveredAt, readAt, createdAt
+        respond(database()->query("SELECT id, senderName, senderEmail, subject, message, deliveryStatus, deliveryError, deliveryAttempts, lastAttemptAt, deliveredAt, readAt, workflowStatus, responseNote, respondedAt, createdAt
             FROM contactMessages $where ORDER BY readAt IS NULL DESC, createdAt DESC LIMIT $limit")->fetchAll());
+    }
+    if (preg_match('#^/admin/contact-messages/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $actor = currentUser();
+        $id = (int) $matches[1];
+        $data = jsonBody();
+        $workflowStatus = (string) ($data['workflowStatus'] ?? '');
+        if (!in_array($workflowStatus, ['new', 'read', 'responded', 'archived'], true)) {
+            throw new ApiError(400, 'Invalid contact message status.');
+        }
+        $responseNote = inputString($data, 'responseNote', 4000);
+        $sql = 'UPDATE contactMessages SET workflowStatus = ?, responseNote = COALESCE(?, responseNote)';
+        $params = [$workflowStatus, $responseNote];
+        if ($workflowStatus === 'read' || $workflowStatus === 'responded') {
+            $sql .= ', readAt = COALESCE(readAt, NOW())';
+        }
+        if ($workflowStatus === 'responded') {
+            $sql .= ', respondedAt = NOW()';
+        }
+        $sql .= ' WHERE id = ?';
+        $params[] = $id;
+        database()->prepare($sql)->execute($params);
+        logAdminActivity((int) $actor['id'], 'updated_contact_message_status', 'contactMessages', $id, ['workflowStatus' => $workflowStatus]);
+        respond(['success' => true, 'workflowStatus' => $workflowStatus]);
     }
     if (preg_match('#^/admin/contact-messages/(\d+)/read$#', $route, $matches) && $method === 'PATCH') {
         requireSameOrigin();
@@ -1014,6 +2738,113 @@ function routeRequest(): void
         respond(['success' => true]);
     }
 
+    // ---------- A4 Form Submissions Management ----------
+    if ($route === '/admin/form-submissions' && $method === 'GET') {
+        requireAdmin();
+        $limit = queryLimit(100, 300);
+        $formType = $_GET['formType'] ?? '';
+        $status = $_GET['status'] ?? '';
+        $search = trim((string) ($_GET['search'] ?? ''));
+
+        $sql = 'SELECT fs.id, fs.referenceNumber, fs.formType, fs.formTitle, fs.userId, fs.submitterName, fs.submitterEmail, fs.status, fs.linkedEntityType, fs.linkedEntityId, fs.submittedAt, fs.reviewedAt, fs.reviewNotes, fs.createdAt, fs.updatedAt,
+                (SELECT COUNT(*) FROM formAttachments fa WHERE fa.submissionId = fs.id) AS attachmentCount,
+                u.name AS reviewerName
+                FROM formSubmissions fs
+                LEFT JOIN users u ON fs.reviewedBy = u.id';
+        $where = [];
+        $params = [];
+        if ($formType !== '' && $formType !== 'all') {
+            $where[] = 'fs.formType = ?';
+            $params[] = $formType;
+        }
+        if ($status !== '' && $status !== 'all') {
+            $where[] = 'fs.status = ?';
+            $params[] = $status;
+        }
+        if ($search !== '') {
+            $where[] = '(fs.referenceNumber LIKE ? OR fs.submitterName LIKE ? OR fs.submitterEmail LIKE ? OR fs.formTitle LIKE ?)';
+            $like = '%' . $search . '%';
+            $params[] = $like; $params[] = $like; $params[] = $like; $params[] = $like;
+        }
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' ORDER BY fs.updatedAt DESC LIMIT ?';
+        $params[] = $limit;
+
+        $stmt = database()->prepare($sql);
+        $stmt->execute($params);
+        respond($stmt->fetchAll());
+    }
+
+    if (preg_match('#^/admin/form-submissions/(\d+)$#', $route, $matches) && $method === 'GET') {
+        requireAdmin();
+        $stmt = database()->prepare(
+            'SELECT fs.*, u.name AS reviewerName FROM formSubmissions fs LEFT JOIN users u ON fs.reviewedBy = u.id WHERE fs.id = ? LIMIT 1'
+        );
+        $stmt->execute([(int) $matches[1]]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'Form submission not found.');
+        $row['payload'] = json_decode((string) $row['payloadJson'], true) ?: [];
+        unset($row['payloadJson'], $row['editTokenHash'], $row['ipHash']);
+        $row['attachments'] = loadSubmissionAttachments((int) $row['id']);
+        respond($row);
+    }
+
+    if (preg_match('#^/admin/form-submissions/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
+        $data = jsonBody();
+        $status = $data['status'] ?? '';
+        if (!in_array($status, ['draft', 'submitted', 'under_review', 'approved', 'rejected'], true)) {
+            throw new ApiError(400, 'Invalid submission status.');
+        }
+        $reviewNotes = inputString($data, 'reviewNotes', 4000);
+        $syncLinked = !empty($data['syncLinked']);
+
+        $find = database()->prepare('SELECT * FROM formSubmissions WHERE id = ? LIMIT 1');
+        $find->execute([$id]);
+        $row = $find->fetch();
+        if (!$row) throw new ApiError(404, 'Form submission not found.');
+
+        database()->prepare(
+            'UPDATE formSubmissions SET status = ?, reviewNotes = ?, reviewedAt = NOW(), reviewedBy = ? WHERE id = ?'
+        )->execute([$status, $reviewNotes, $actor['id'], $id]);
+
+        if ($syncLinked && $row['linkedEntityId'] && in_array($status, ['approved', 'rejected'], true)) {
+            $linkedId = (int) $row['linkedEntityId'];
+            if ($row['linkedEntityType'] === 'resident_teachers') {
+                database()->prepare('UPDATE resident_teachers SET status = ?, reviewedAt = NOW(), reviewedBy = ? WHERE id = ?')
+                    ->execute([$status, $actor['id'], $linkedId]);
+            } elseif ($row['linkedEntityType'] === 'alumni') {
+                database()->prepare('UPDATE alumni SET status = ? WHERE id = ?')
+                    ->execute([$status, $linkedId]);
+            }
+        }
+
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$actor['id'], 'reviewed_form_submission', 'formSubmissions', $id, json_encode(['referenceNumber' => $row['referenceNumber'], 'status' => $status])]);
+
+        $updated = database()->prepare('SELECT fs.*, u.name AS reviewerName FROM formSubmissions fs LEFT JOIN users u ON fs.reviewedBy = u.id WHERE fs.id = ? LIMIT 1');
+        $updated->execute([$id]);
+        $out = $updated->fetch();
+        $out['payload'] = json_decode((string) $out['payloadJson'], true) ?: [];
+        unset($out['payloadJson'], $out['editTokenHash'], $out['ipHash']);
+        $out['attachments'] = loadSubmissionAttachments($id);
+        respond($out);
+    }
+
+    if (preg_match('#^/admin/form-submissions/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
+        $stmt = database()->prepare('DELETE FROM formSubmissions WHERE id = ?');
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) throw new ApiError(404, 'Form submission not found.');
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$actor['id'], 'deleted_form_submission', 'formSubmissions', $id, json_encode(['deletedId' => $id])]);
+        respond(['success' => true]);
+    }
+
     if ($route === '/admin/banners' && $method === 'GET') {
         respond(database()->query('SELECT slug, eyebrow, title, description, imageUrl, imageAlt, imagePosition, isVisible, updatedAt FROM pageBanners ORDER BY slug ASC')->fetchAll());
     }
@@ -1029,7 +2860,7 @@ function routeRequest(): void
         $imageAlt = inputString($data, 'imageAlt', 255);
         $imagePosition = inputString($data, 'imagePosition', 24);
         $isVisible = filter_var($data['isVisible'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'alumni', 'resources', 'partners', 'contact', 'team', 'residents', 'register-resident'];
+        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'videos', 'alumni', 'resources', 'practices', 'partners', 'contact', 'team', 'residents', 'register-resident', 'resident-portal', 'community'];
         $allowedPositions = ['center', 'center 35%', 'center 65%', 'left center', 'right center'];
         if (!in_array($slug, $allowedSlugs, true)) throw new ApiError(400, 'Unknown public page banner.');
         if (!in_array($imagePosition, $allowedPositions, true)) throw new ApiError(400, 'Invalid banner image position.');
@@ -1051,9 +2882,123 @@ function routeRequest(): void
     if (preg_match('#^/admin/banners/([a-zA-Z0-9_-]{1,80})$#', $route, $matches) && $method === 'DELETE') {
         requireSameOrigin();
         requireEditor();
-        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'alumni', 'resources', 'partners', 'contact', 'team', 'residents', 'register-resident'];
+        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'videos', 'alumni', 'resources', 'practices', 'partners', 'contact', 'team', 'residents', 'register-resident', 'resident-portal', 'community'];
         if (!in_array($matches[1], $allowedSlugs, true)) throw new ApiError(400, 'Unknown public page banner.');
         database()->prepare('DELETE FROM pageBanners WHERE slug = ?')->execute([$matches[1]]);
+        respond(['success' => true]);
+    }
+
+    // ---------- Page Slides & Appearance Management ----------
+    if ($route === '/admin/appearance' && $method === 'GET') {
+        requireEditor();
+        $rows = database()->query('SELECT slug, transitionEffect, intervalMs, overlayOpacity, glassBlurPx, themePreset, updatedAt FROM pageAppearance ORDER BY slug ASC')->fetchAll();
+        foreach ($rows as &$row) {
+            $row['intervalMs'] = (int) $row['intervalMs'];
+            $row['overlayOpacity'] = (float) $row['overlayOpacity'];
+            $row['glassBlurPx'] = (int) $row['glassBlurPx'];
+        }
+        respond($rows);
+    }
+
+    if ($route === '/admin/appearance' && $method === 'POST') {
+        requireSameOrigin();
+        $user = requireEditor();
+        $data = jsonBody();
+        $slug = inputString($data, 'slug', 80, true);
+        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'videos', 'alumni', 'resources', 'practices', 'partners', 'contact', 'team', 'residents', 'register-resident', 'resident-portal', 'community'];
+        if (!in_array($slug, $allowedSlugs, true)) throw new ApiError(400, 'Unknown public page.');
+        $effect = (string) ($data['transitionEffect'] ?? 'crossfade');
+        if (!in_array($effect, ['crossfade', 'zoom', 'slide'], true)) throw new ApiError(400, 'Invalid transition effect.');
+        $intervalMs = max(2500, min(20000, (int) ($data['intervalMs'] ?? 6500)));
+        $overlayOpacity = max(0.20, min(0.95, (float) ($data['overlayOpacity'] ?? 0.72)));
+        $glassBlurPx = max(0, min(32, (int) ($data['glassBlurPx'] ?? 18)));
+        $themePreset = (string) ($data['themePreset'] ?? 'navy-institutional');
+        if (!in_array($themePreset, ['navy-institutional', 'slate-editorial', 'teal-modern', 'warm-academic'], true)) {
+            throw new ApiError(400, 'Invalid theme preset.');
+        }
+
+        $stmt = database()->prepare(
+            'INSERT INTO pageAppearance (slug, transitionEffect, intervalMs, overlayOpacity, glassBlurPx, themePreset, updatedBy)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE transitionEffect = VALUES(transitionEffect), intervalMs = VALUES(intervalMs),
+               overlayOpacity = VALUES(overlayOpacity), glassBlurPx = VALUES(glassBlurPx),
+               themePreset = VALUES(themePreset), updatedBy = VALUES(updatedBy)'
+        );
+        $stmt->execute([$slug, $effect, $intervalMs, $overlayOpacity, $glassBlurPx, $themePreset, $user['id']]);
+        $fetch = database()->prepare('SELECT slug, transitionEffect, intervalMs, overlayOpacity, glassBlurPx, themePreset, updatedAt FROM pageAppearance WHERE slug = ? LIMIT 1');
+        $fetch->execute([$slug]);
+        $row = $fetch->fetch();
+        $row['intervalMs'] = (int) $row['intervalMs'];
+        $row['overlayOpacity'] = (float) $row['overlayOpacity'];
+        $row['glassBlurPx'] = (int) $row['glassBlurPx'];
+        respond($row);
+    }
+
+    if ($route === '/admin/slides' && $method === 'GET') {
+        requireEditor();
+        $slug = trim((string) ($_GET['slug'] ?? ''));
+        if ($slug !== '') {
+            $stmt = database()->prepare('SELECT * FROM pageSlides WHERE pageSlug = ? ORDER BY sortOrder ASC, id ASC');
+            $stmt->execute([$slug]);
+            respond($stmt->fetchAll());
+        }
+        respond(database()->query('SELECT * FROM pageSlides ORDER BY pageSlug ASC, sortOrder ASC, id ASC')->fetchAll());
+    }
+
+    if ($route === '/admin/slides' && $method === 'POST') {
+        requireSameOrigin();
+        $user = requireEditor();
+        $data = jsonBody();
+        $id = isset($data['id']) ? (int) $data['id'] : 0;
+        $pageSlug = inputString($data, 'pageSlug', 80, true);
+        $allowedSlugs = ['home', 'about', 'network', 'impact', 'news', 'gallery', 'videos', 'alumni', 'resources', 'practices', 'partners', 'contact', 'team', 'residents', 'register-resident', 'resident-portal', 'community'];
+        if (!in_array($pageSlug, $allowedSlugs, true)) throw new ApiError(400, 'Unknown public page.');
+        $imageUrl = inputString($data, 'imageUrl', 700, true);
+        if (!cmsUrlIsValid($imageUrl)) throw new ApiError(400, 'Slide image URL must be a local path or http/https URL.');
+        $title = inputString($data, 'title', 255) ?? '';
+        $caption = inputString($data, 'caption', 500) ?? '';
+        $altText = inputString($data, 'altText', 255) ?? '';
+        $imagePosition = inputString($data, 'imagePosition', 24) ?? 'center';
+        $allowedPositions = ['center', 'center 25%', 'center 35%', 'center 40%', 'center 65%', 'left center', 'right center'];
+        if (!in_array($imagePosition, $allowedPositions, true)) $imagePosition = 'center';
+        $sortOrder = isset($data['sortOrder']) && is_numeric($data['sortOrder']) ? (int) $data['sortOrder'] : 0;
+        $isEnabled = !array_key_exists('isEnabled', $data) || !empty($data['isEnabled']);
+
+        if ($id > 0) {
+            $stmt = database()->prepare('UPDATE pageSlides SET pageSlug=?, imageUrl=?, title=?, caption=?, altText=?, imagePosition=?, sortOrder=?, isEnabled=?, updatedBy=? WHERE id=?');
+            $stmt->execute([$pageSlug, $imageUrl, $title, $caption, $altText, $imagePosition, $sortOrder, $isEnabled ? 1 : 0, $user['id'], $id]);
+        } else {
+            $stmt = database()->prepare('INSERT INTO pageSlides (pageSlug, imageUrl, title, caption, altText, imagePosition, sortOrder, isEnabled, updatedBy) VALUES (?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([$pageSlug, $imageUrl, $title, $caption, $altText, $imagePosition, $sortOrder, $isEnabled ? 1 : 0, $user['id']]);
+            $id = (int) database()->lastInsertId();
+        }
+        $fetch = database()->prepare('SELECT * FROM pageSlides WHERE id = ?');
+        $fetch->execute([$id]);
+        respond($fetch->fetch(), $id > 0 ? 200 : 201);
+    }
+
+    if ($route === '/admin/slides/reorder' && $method === 'POST') {
+        requireSameOrigin();
+        $user = requireEditor();
+        $data = jsonBody();
+        $pageSlug = inputString($data, 'slug', 80, true);
+        $slideIds = is_array($data['slideIds'] ?? null) ? $data['slideIds'] : [];
+        $stmt = database()->prepare('UPDATE pageSlides SET sortOrder = ?, updatedBy = ? WHERE id = ? AND pageSlug = ?');
+        foreach (array_values($slideIds) as $index => $rawId) {
+            $sid = (int) $rawId;
+            if ($sid > 0) {
+                $stmt->execute([$index, $user['id'], $sid, $pageSlug]);
+            }
+        }
+        $fetch = database()->prepare('SELECT * FROM pageSlides WHERE pageSlug = ? ORDER BY sortOrder ASC, id ASC');
+        $fetch->execute([$pageSlug]);
+        respond($fetch->fetchAll());
+    }
+
+    if (preg_match('#^/admin/slides/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        requireEditor();
+        database()->prepare('DELETE FROM pageSlides WHERE id = ?')->execute([(int) $matches[1]]);
         respond(['success' => true]);
     }
 
@@ -1092,8 +3037,10 @@ function routeRequest(): void
              (SELECT COUNT(*) FROM mentors WHERE status = 'draft' OR isVisible = 0) +
              (SELECT COUNT(*) FROM resident_teachers WHERE status IN ('pending','unpublished'))) AS draftCount,
             (SELECT COUNT(*) FROM mediaAssets) AS mediaCount,
+            (SELECT COUNT(*) FROM mediaAssets WHERE status = 'pending') AS pendingMediaCount,
+            (SELECT COUNT(*) FROM contactMessages WHERE readAt IS NULL) AS unreadMessageCount,
             (SELECT COUNT(*) FROM users) AS userCount,
-            (SELECT COUNT(*) FROM users WHERE role = 'admin') AS adminCount,
+            (SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin')) AS adminCount,
             (SELECT COUNT(*) FROM schools) AS schoolCount,
             (SELECT COUNT(*) FROM teachers) AS teacherCount,
             (SELECT COUNT(*) FROM resident_teachers) AS residentTeacherCount,
@@ -1105,10 +3052,21 @@ function routeRequest(): void
             (SELECT COUNT(*) FROM resident_teachers WHERE status = 'pending') AS pendingResidentTeachers,
             ((SELECT COUNT(*) FROM alumni WHERE status = 'pending') + (SELECT COUNT(*) FROM resident_teachers WHERE isAlumni = 1 AND status = 'pending')) AS pendingAlumni,
             (SELECT COUNT(*) FROM social_accounts WHERE status = 'connected') AS socialCount,
+            (SELECT COUNT(*) FROM partners) AS partnerCount,
+            (SELECT COUNT(*) FROM resources) AS resourceCount,
+            (SELECT COUNT(*) FROM impactRecords) AS impactCount,
+            (SELECT COUNT(*) FROM galleryAlbums) AS galleryAlbumCount,
+            (SELECT COUNT(*) FROM resident_teachers WHERE status IN ('pending','under_review')) AS pendingResidentApplications,
+            (SELECT COUNT(*) FROM resident_best_practices WHERE status IN ('pending_review','changes_requested')) AS pendingBestPractices,
+            (SELECT COUNT(*) FROM resident_best_practices WHERE status = 'published') AS publishedBestPractices,
+            (SELECT COUNT(*) FROM formSubmissions) AS formSubmissionCount,
+            (SELECT COUNT(*) FROM formSubmissions WHERE status IN ('submitted','under_review')) AS pendingFormSubmissions,
             ((SELECT COUNT(*) FROM teachers WHERE status = 'pending') +
              (SELECT COUNT(*) FROM alumni WHERE status = 'pending') +
              (SELECT COUNT(*) FROM resident_teachers WHERE status = 'pending') +
-             (SELECT COUNT(*) FROM social_posts WHERE websiteStatus = 'pending')) AS attentionCount
+             (SELECT COUNT(*) FROM mediaAssets WHERE status = 'pending') +
+             (SELECT COUNT(*) FROM social_posts WHERE websiteStatus = 'pending') +
+             (SELECT COUNT(*) FROM formSubmissions WHERE status IN ('submitted','under_review'))) AS attentionCount
         ")->fetch();
         respond(array_map('intval', $row));
     }
@@ -1314,6 +3272,25 @@ function routeRequest(): void
         respond($fetch->fetch() ?: null);
     }
 
+    if (preg_match('#^/admin/media/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $mediaId = (int) $matches[1];
+        $stmt = database()->prepare('SELECT * FROM mediaAssets WHERE id = ? LIMIT 1');
+        $stmt->execute([$mediaId]);
+        $asset = $stmt->fetch();
+        if (!$asset) throw new ApiError(404, 'Media asset not found.');
+        $storageKey = basename((string) ($asset['storageKey'] ?? ''));
+        if ($storageKey !== '') {
+            $filePath = uploadDirectory() . '/' . $storageKey;
+            if (is_file($filePath)) @unlink($filePath);
+        }
+        database()->prepare('DELETE FROM mediaAssets WHERE id = ?')->execute([$mediaId]);
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$actor['id'], 'deleted_media_asset', 'mediaAssets', $mediaId, json_encode(['filename' => $asset['filename']])]);
+        respond(['success' => true]);
+    }
+
     // ---------- Users & Roles ----------
     if ($route === '/admin/users' && $method === 'GET') {
         requireAdmin();
@@ -1364,7 +3341,7 @@ function routeRequest(): void
             (SELECT COUNT(*) FROM users) AS totalUsers,
             (SELECT COUNT(*) FROM users WHERE account_status = 'active') AS activeUsers,
             (SELECT COUNT(*) FROM users WHERE account_status = 'inactive') AS inactiveUsers,
-            (SELECT COUNT(*) FROM users WHERE role = 'admin') AS adminUsers,
+            (SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin')) AS adminUsers,
             (SELECT COUNT(*) FROM users WHERE role = 'editor') AS editorUsers,
             (SELECT COUNT(*) FROM users WHERE role = 'user') AS publicUsers,
             (SELECT COUNT(*) FROM users WHERE account_type = 'resident_teacher') AS residentTeacherUsers,
@@ -1383,7 +3360,10 @@ function routeRequest(): void
         $password = (string) ($data['password'] ?? '');
         if (strlen($password) < 8) throw new ApiError(400, 'Password must be at least 8 characters.');
         $role = $data['role'] ?? 'user';
-        if (!in_array($role, ['user', 'editor', 'admin'], true)) throw new ApiError(400, 'Invalid role.');
+        if (!in_array($role, ['user', 'editor', 'admin', 'super_admin'], true)) throw new ApiError(400, 'Invalid role.');
+        if ($role === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can create another super administrator.');
+        }
         $accountType = $data['account_type'] ?? 'public';
         if (!in_array($accountType, ['public', 'resident_teacher', 'admin'], true)) throw new ApiError(400, 'Invalid account type.');
         $accountStatus = $data['account_status'] ?? 'active';
@@ -1412,6 +3392,13 @@ function routeRequest(): void
         $actor = currentUser();
         $targetId = (int) $matches[1];
         if ($targetId === (int) $actor['id']) throw new ApiError(400, 'Cannot modify your own account from this endpoint.');
+        $targetStatement = database()->prepare('SELECT role, account_status FROM users WHERE id = ?');
+        $targetStatement->execute([$targetId]);
+        $target = $targetStatement->fetch();
+        if (!$target) throw new ApiError(404, 'User not found.');
+        if ($target['role'] === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can modify a super-administrator account.');
+        }
         $data = jsonBody();
         $updates = [];
         $values = [];
@@ -1431,12 +3418,14 @@ function routeRequest(): void
         }
         if (array_key_exists('role', $data)) {
             $role = $data['role'];
-            if (!in_array($role, ['user', 'editor', 'admin'], true)) throw new ApiError(400, 'Invalid role.');
-            if ($role === 'user') {
-                $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND account_status = 'active'")->fetchColumn();
-                $currentRole = database()->query("SELECT role FROM users WHERE id = ?")->execute([$targetId])->fetchColumn();
-                if ($currentRole === 'admin' && $adminCount <= 1) {
-                    throw new ApiError(400, 'You are the only active administrator. Grant another administrator role before demoting yourself.');
+            if (!in_array($role, ['user', 'editor', 'admin', 'super_admin'], true)) throw new ApiError(400, 'Invalid role.');
+            if ($role === 'super_admin' && $actor['role'] !== 'super_admin') {
+                throw new ApiError(403, 'Only a super administrator can assign the super-administrator role.');
+            }
+            if ($target['account_status'] === 'active' && isAdminRole($target['role']) && !isAdminRole($role)) {
+                $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND account_status = 'active'")->fetchColumn();
+                if ($adminCount <= 1) {
+                    throw new ApiError(400, 'The last active administrator cannot be demoted.');
                 }
             }
             $updates[] = 'role = ?';
@@ -1445,6 +3434,12 @@ function routeRequest(): void
         if (array_key_exists('account_status', $data)) {
             $status = $data['account_status'];
             if (!in_array($status, ['active', 'inactive'], true)) throw new ApiError(400, 'Invalid account status.');
+            if ($status === 'inactive' && $target['account_status'] === 'active' && isAdminRole($target['role'])) {
+                $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND account_status = 'active'")->fetchColumn();
+                if ($adminCount <= 1) {
+                    throw new ApiError(400, 'The last active administrator cannot be deactivated.');
+                }
+            }
             $updates[] = 'account_status = ?';
             $values[] = $status;
         }
@@ -1474,19 +3469,22 @@ function routeRequest(): void
         $actor = currentUser();
         $targetId = (int) $matches[1];
         if ($targetId === (int) $actor['id']) throw new ApiError(400, 'Cannot deactivate your own account.');
+        $userStatement = database()->prepare('SELECT role, account_status FROM users WHERE id = ?');
+        $userStatement->execute([$targetId]);
+        $user = $userStatement->fetch();
+        if (!$user) throw new ApiError(404, 'User not found.');
+        if ($user['role'] === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can modify a super-administrator account.');
+        }
         $data = jsonBody();
         $status = $data['account_status'] ?? '';
         if (!in_array($status, ['active', 'inactive'], true)) throw new ApiError(400, 'Invalid account status.');
 
         // Prevent deactivating the last active admin
-        if ($status === 'inactive') {
-            $user = database()->prepare('SELECT role, account_status FROM users WHERE id = ?')->execute([$targetId])->fetch();
-            if (!$user) throw new ApiError(404, 'User not found.');
-            if ($user['role'] === 'admin' && $user['account_status'] === 'active') {
-                $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND account_status = 'active'")->fetchColumn();
-                if ($adminCount <= 1) {
-                    throw new ApiError(400, 'You are the only active administrator. Cannot deactivate your own admin account.');
-                }
+        if ($status === 'inactive' && $user['account_status'] === 'active' && isAdminRole($user['role'])) {
+            $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND account_status = 'active'")->fetchColumn();
+            if ($adminCount <= 1) {
+                throw new ApiError(400, 'The last active administrator cannot be deactivated.');
             }
         }
 
@@ -1506,13 +3504,23 @@ function routeRequest(): void
         $data = jsonBody();
         $role = $data['role'] ?? '';
         $targetId = (int) $matches[1];
-        if ($targetId === (int) $actor['id'] && $role === 'user') {
-            $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND account_status = 'active'")->fetchColumn();
+        if (!in_array($role, ['user', 'editor', 'admin', 'super_admin'], true)) throw new ApiError(400, 'Invalid role.');
+        if ($role === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can assign the super-administrator role.');
+        }
+        $targetStatement = database()->prepare('SELECT role, account_status FROM users WHERE id = ?');
+        $targetStatement->execute([$targetId]);
+        $target = $targetStatement->fetch();
+        if (!$target) throw new ApiError(404, 'User not found.');
+        if ($target['role'] === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can modify a super-administrator account.');
+        }
+        if ($target['account_status'] === 'active' && isAdminRole($target['role']) && !isAdminRole($role)) {
+            $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND account_status = 'active'")->fetchColumn();
             if ($adminCount <= 1) {
-                throw new ApiError(400, 'You are the only active administrator. Grant another administrator role before demoting yourself.');
+                throw new ApiError(400, 'The last active administrator cannot be demoted.');
             }
         }
-        if (!in_array($role, ['user', 'editor', 'admin'], true)) throw new ApiError(400, 'Invalid role.');
         $statement = database()->prepare('UPDATE users SET role = ? WHERE id = ?');
         $statement->execute([$role, $targetId]);
 
@@ -1529,12 +3537,17 @@ function routeRequest(): void
         $targetId = (int) $matches[1];
         if ($targetId === (int) $actor['id']) throw new ApiError(400, 'Cannot delete your own account.');
         // Protect the last active admin
-        $user = database()->prepare('SELECT role, account_status FROM users WHERE id = ?')->execute([$targetId])->fetch();
+        $userStatement = database()->prepare('SELECT role, account_status FROM users WHERE id = ?');
+        $userStatement->execute([$targetId]);
+        $user = $userStatement->fetch();
         if (!$user) throw new ApiError(404, 'User not found.');
-        if ($user['role'] === 'admin' && $user['account_status'] === 'active') {
-            $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND account_status = 'active'")->fetchColumn();
+        if ($user['role'] === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can delete a super-administrator account.');
+        }
+        if (isAdminRole($user['role']) && $user['account_status'] === 'active') {
+            $adminCount = (int) database()->query("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin') AND account_status = 'active'")->fetchColumn();
             if ($adminCount <= 1) {
-                throw new ApiError(400, 'You are the only active administrator. Cannot delete your own admin account.');
+                throw new ApiError(400, 'The last active administrator cannot be deleted.');
             }
         }
         database()->prepare('DELETE FROM users WHERE id = ?')->execute([$targetId]);
@@ -1549,6 +3562,14 @@ function routeRequest(): void
     if (preg_match('#^/admin/users/(\d+)/reset-password$#', $route, $matches) && $method === 'POST') {
         requireSameOrigin();
         $targetId = (int) $matches[1];
+        $actor = currentUser();
+        $targetStatement = database()->prepare('SELECT role FROM users WHERE id = ?');
+        $targetStatement->execute([$targetId]);
+        $targetRole = $targetStatement->fetchColumn();
+        if ($targetRole === false) throw new ApiError(404, 'User not found.');
+        if ($targetRole === 'super_admin' && $actor['role'] !== 'super_admin') {
+            throw new ApiError(403, 'Only a super administrator can reset a super-administrator password.');
+        }
         $data = jsonBody();
         $password = (string) ($data['password'] ?? '');
         if (strlen($password) < 8) throw new ApiError(400, 'Password must be at least 8 characters.');
@@ -1556,7 +3577,6 @@ function routeRequest(): void
         database()->prepare('UPDATE users SET passwordHash = ?, resetToken = NULL, resetTokenExpires = NULL WHERE id = ?')->execute([$hash, $targetId]);
 
         // Log activity
-        $actor = currentUser();
         $logStmt = database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)');
         $logStmt->execute([$actor['id'], 'reset_password_user', 'user', $targetId, json_encode([])]);
 
@@ -1605,13 +3625,6 @@ function routeRequest(): void
     }
 
     // ---------- Analytics ----------
-    if ($route === '/analytics/page-views' && $method === 'POST') {
-        $data = jsonBody();
-        $path = inputString($data, 'path', 255, true);
-        $referrer = inputString($data, 'referrer', 500);
-        database()->prepare('INSERT INTO page_views (path, referrer) VALUES (?, ?)')->execute([$path, $referrer]);
-        respond(['success' => true]);
-    }
     if ($route === '/admin/analytics' && $method === 'GET') {
         requireAdmin();
         $totals = database()->query('SELECT COUNT(*) AS totalViews, COALESCE(SUM(CASE WHEN createdAt >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END), 0) AS viewsLast7Days, COUNT(DISTINCT path) AS trackedPaths FROM page_views')->fetch();
@@ -1627,33 +3640,76 @@ function routeRequest(): void
 
     // ---------- Schools ----------
     if ($route === '/admin/schools' && $method === 'GET') {
-        respond(database()->query('SELECT * FROM schools ORDER BY name ASC')->fetchAll());
+        $rows = database()->query('SELECT * FROM schools ORDER BY name ASC')->fetchAll();
+        foreach ($rows as &$r) {
+            $r['galleryImages'] = !empty($r['galleryImagesJson']) ? (json_decode((string) $r['galleryImagesJson'], true) ?: []) : [];
+        }
+        respond($rows);
+    }
+    if (preg_match('#^/admin/schools/(\d+)$#', $route, $matches) && $method === 'GET') {
+        $stmt = database()->prepare('SELECT * FROM schools WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $matches[1]]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'School not found.');
+        $row['galleryImages'] = !empty($row['galleryImagesJson']) ? (json_decode((string) $row['galleryImagesJson'], true) ?: []) : [];
+        respond($row);
     }
     if ($route === '/admin/schools' && $method === 'POST') {
-        requireSameOrigin(); $data = jsonBody();
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
         $name = inputString($data, 'name', 255, true);
         $district = inputString($data, 'district', 120, true);
+        $sector = inputString($data, 'sector', 120);
+        $ttc = inputString($data, 'ttc', 120);
+        $contactInfo = inputString($data, 'contactInfo', 255);
         $description = inputString($data, 'description', 5000);
         $imageUrl = inputString($data, 'imageUrl', 700);
+        $galleryImagesJson = is_array($data['galleryImages'] ?? null) ? json_encode(array_values($data['galleryImages']), JSON_UNESCAPED_SLASHES) : null;
         $latitude = (isset($data['latitude']) && $data['latitude'] !== '') ? (float) $data['latitude'] : null;
         $longitude = (isset($data['longitude']) && $data['longitude'] !== '') ? (float) $data['longitude'] : null;
         $status = $data['status'] ?? 'published';
-        if (!in_array($status, ['draft', 'published'], true)) throw new ApiError(400, 'Invalid school status.');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid school status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         if ($id > 0) {
-            $statement = database()->prepare('UPDATE schools SET name=?, district=?, description=?, imageUrl=?, latitude=?, longitude=?, status=? WHERE id=?');
-            $statement->execute([$name, $district, $description, $imageUrl, $latitude, $longitude, $status, $id]);
+            $statement = database()->prepare("UPDATE schools SET name=?, district=?, sector=?, ttc=?, contactInfo=?, description=?, imageUrl=?, galleryImagesJson=COALESCE(?, galleryImagesJson), latitude=?, longitude=?, status=?, archivedAt=$archivedAtSql WHERE id=?");
+            $statement->execute([$name, $district, $sector, $ttc, $contactInfo, $description, $imageUrl, $galleryImagesJson, $latitude, $longitude, $status, $id]);
+            logAdminActivity((int) $actor['id'], 'updated_school', 'schools', $id, ['name' => $name, 'status' => $status]);
         } else {
-            $statement = database()->prepare('INSERT INTO schools (name, district, description, imageUrl, latitude, longitude, status) VALUES (?,?,?,?,?,?,?)');
-            $statement->execute([$name, $district, $description, $imageUrl, $latitude, $longitude, $status]);
+            $statement = database()->prepare("INSERT INTO schools (name, district, sector, ttc, contactInfo, description, imageUrl, galleryImagesJson, latitude, longitude, status, archivedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,$archivedAtSql)");
+            $statement->execute([$name, $district, $sector, $ttc, $contactInfo, $description, $imageUrl, $galleryImagesJson, $latitude, $longitude, $status]);
             $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $actor['id'], 'created_school', 'schools', $id, ['name' => $name]);
         }
         $fetch = database()->prepare('SELECT * FROM schools WHERE id = ?'); $fetch->execute([$id]);
-        respond($fetch->fetch());
+        $row = $fetch->fetch();
+        $row['galleryImages'] = !empty($row['galleryImagesJson']) ? (json_decode((string) $row['galleryImagesJson'], true) ?: []) : [];
+        respond($row);
+    }
+    if (preg_match('#^/admin/schools/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid school status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE schools SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_school', 'schools', $id, ['status' => $status]);
+        $fetch = database()->prepare('SELECT * FROM schools WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch() ?: ['success' => true]);
     }
     if (preg_match('#^/admin/schools/(\d+)$#', $route, $matches) && $method === 'DELETE') {
-        requireSameOrigin();
-        $statement = database()->prepare('DELETE FROM schools WHERE id = ?'); $statement->execute([(int) $matches[1]]);
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        $force = ($_GET['force'] ?? '') === '1';
+        $schoolStmt = database()->prepare('SELECT name FROM schools WHERE id = ? LIMIT 1');
+        $schoolStmt->execute([$id]);
+        $schoolRow = $schoolStmt->fetch();
+        if (!$schoolRow) throw new ApiError(404, 'School not found.');
+        $depStmt = database()->prepare('SELECT (SELECT COUNT(*) FROM teachers WHERE schoolId = ?) + (SELECT COUNT(*) FROM alumni WHERE schoolId = ?) + (SELECT COUNT(*) FROM resident_teachers WHERE LOWER(modelSchool) = LOWER(?))');
+        $depStmt->execute([$id, $id, $schoolRow['name']]);
+        $deps = (int) $depStmt->fetchColumn();
+        if ($deps > 0 && !$force) {
+            throw new ApiError(409, "This school is referenced by $deps educator/alumni record(s). Archive it instead or confirm forced deletion.");
+        }
+        $statement = database()->prepare('DELETE FROM schools WHERE id = ?'); $statement->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_school', 'schools', $id, ['name' => $schoolRow['name'], 'force' => $force]);
         respond(['success' => true]);
     }
 
@@ -1694,30 +3750,46 @@ function routeRequest(): void
         respond(database()->query('SELECT a.*, s.name AS schoolName FROM alumni a LEFT JOIN schools s ON s.id = a.schoolId ORDER BY a.fullName ASC')->fetchAll());
     }
     if ($route === '/admin/alumni' && $method === 'POST') {
-        requireSameOrigin(); $data = jsonBody();
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
         $fullName = inputString($data, 'fullName', 255, true);
         $email = inputString($data, 'email', 320);
         $phone = inputString($data, 'phone', 64);
         $graduationYear = (isset($data['graduationYear']) && $data['graduationYear'] !== '') ? (int) $data['graduationYear'] : null;
+        $cohort = inputString($data, 'cohort', 80);
+        $position = inputString($data, 'position', 255);
         $schoolId = (isset($data['schoolId']) && $data['schoolId'] !== '') ? (int) $data['schoolId'] : null;
         $bio = inputString($data, 'bio', 5000);
+        $photoUrl = inputString($data, 'photoUrl', 700);
         $status = $data['status'] ?? 'pending';
-        if (!in_array($status, ['pending', 'approved', 'rejected'], true)) throw new ApiError(400, 'Invalid alumni status.');
+        if (!in_array($status, ['pending', 'approved', 'rejected', 'archived'], true)) throw new ApiError(400, 'Invalid alumni status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         if ($id > 0) {
-            $statement = database()->prepare('UPDATE alumni SET fullName=?, email=?, phone=?, graduationYear=?, schoolId=?, bio=?, status=? WHERE id=?');
-            $statement->execute([$fullName, $email, $phone, $graduationYear, $schoolId, $bio, $status, $id]);
+            $statement = database()->prepare("UPDATE alumni SET fullName=?, email=?, phone=?, graduationYear=?, cohort=?, position=?, schoolId=?, bio=?, photoUrl=?, status=?, archivedAt=$archivedAtSql WHERE id=?");
+            $statement->execute([$fullName, $email, $phone, $graduationYear, $cohort, $position, $schoolId, $bio, $photoUrl, $status, $id]);
+            logAdminActivity((int) $actor['id'], 'updated_alumni', 'alumni', $id, ['fullName' => $fullName, 'status' => $status]);
         } else {
-            $statement = database()->prepare('INSERT INTO alumni (fullName, email, phone, graduationYear, schoolId, bio, status) VALUES (?,?,?,?,?,?,?)');
-            $statement->execute([$fullName, $email, $phone, $graduationYear, $schoolId, $bio, $status]);
+            $statement = database()->prepare("INSERT INTO alumni (fullName, email, phone, graduationYear, cohort, position, schoolId, bio, photoUrl, status, archivedAt) VALUES (?,?,?,?,?,?,?,?,?,?,$archivedAtSql)");
+            $statement->execute([$fullName, $email, $phone, $graduationYear, $cohort, $position, $schoolId, $bio, $photoUrl, $status]);
             $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $actor['id'], 'created_alumni', 'alumni', $id, ['fullName' => $fullName]);
         }
         $fetch = database()->prepare('SELECT a.*, s.name AS schoolName FROM alumni a LEFT JOIN schools s ON s.id = a.schoolId WHERE a.id = ?'); $fetch->execute([$id]);
         respond($fetch->fetch());
     }
+    if (preg_match('#^/admin/alumni/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['pending', 'approved', 'rejected', 'archived'], true)) throw new ApiError(400, 'Invalid alumni status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE alumni SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_alumni', 'alumni', $id, ['status' => $status]);
+        respond(['success' => true, 'status' => $status]);
+    }
     if (preg_match('#^/admin/alumni/(\d+)$#', $route, $matches) && $method === 'DELETE') {
-        requireSameOrigin();
-        $statement = database()->prepare('DELETE FROM alumni WHERE id = ?'); $statement->execute([(int) $matches[1]]);
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        $statement = database()->prepare('DELETE FROM alumni WHERE id = ?'); $statement->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_alumni', 'alumni', $id);
         respond(['success' => true]);
     }
 
@@ -1733,30 +3805,96 @@ function routeRequest(): void
         $excerpt = inputString($data, 'excerpt', 1000);
         $body = inputString($data, 'body', 100000, true);
         $imageUrl = inputString($data, 'imageUrl', 700);
+        $sourceName = inputString($data, 'sourceName', 160);
+        $sourceUrl = inputString($data, 'sourceUrl', 700);
         $status = $data['status'] ?? 'draft';
-        if (!in_array($status, ['draft', 'published'], true)) throw new ApiError(400, 'Invalid news status.');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid news status.');
         $publishedAt = ($status === 'published') ? date('Y-m-d H:i:s') : null;
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         if ($id > 0) {
-            $statement = database()->prepare('UPDATE newsArticles SET slug=?, title=?, category=?, excerpt=?, body=?, imageUrl=?, status=?, publishedAt=COALESCE(publishedAt, ?) WHERE id=?');
-            $statement->execute([$slug, $title, $category, $excerpt, $body, $imageUrl, $status, $publishedAt, $id]);
+            $statement = database()->prepare("UPDATE newsArticles SET slug=?, title=?, category=?, excerpt=?, body=?, imageUrl=?, sourceName=?, sourceUrl=?, status=?, publishedAt=COALESCE(publishedAt, ?), archivedAt=$archivedAtSql WHERE id=?");
+            $statement->execute([$slug, $title, $category, $excerpt, $body, $imageUrl, $sourceName, $sourceUrl, $status, $publishedAt, $id]);
+            logAdminActivity((int) $user['id'], 'updated_news', 'newsArticles', $id, ['title' => $title, 'status' => $status]);
         } else {
-            $statement = database()->prepare('INSERT INTO newsArticles (slug, title, category, excerpt, body, imageUrl, status, publishedAt, createdBy) VALUES (?,?,?,?,?,?,?,?,?)');
-            $statement->execute([$slug, $title, $category, $excerpt, $body, $imageUrl, $status, $publishedAt, $user['id']]);
+            $statement = database()->prepare("INSERT INTO newsArticles (slug, title, category, excerpt, body, imageUrl, sourceName, sourceUrl, status, publishedAt, archivedAt, createdBy) VALUES (?,?,?,?,?,?,?,?,?,?,$archivedAtSql,?)");
+            $statement->execute([$slug, $title, $category, $excerpt, $body, $imageUrl, $sourceName, $sourceUrl, $status, $publishedAt, $user['id']]);
             $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $user['id'], 'created_news', 'newsArticles', $id, ['title' => $title]);
         }
         $fetch = database()->prepare('SELECT * FROM newsArticles WHERE id = ?'); $fetch->execute([$id]);
         respond($fetch->fetch());
     }
+    if (preg_match('#^/admin/news/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid news status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        $pubSql = $status === 'published' ? ', publishedAt = COALESCE(publishedAt, NOW())' : '';
+        database()->prepare("UPDATE newsArticles SET status = ?, archivedAt = $archivedAtSql $pubSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_news', 'newsArticles', $id, ['status' => $status]);
+        respond(['success' => true, 'status' => $status]);
+    }
     if (preg_match('#^/admin/news/(\d+)$#', $route, $matches) && $method === 'DELETE') {
-        requireSameOrigin();
-        $statement = database()->prepare('DELETE FROM newsArticles WHERE id = ?'); $statement->execute([(int) $matches[1]]);
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        $statement = database()->prepare('DELETE FROM newsArticles WHERE id = ?'); $statement->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_news', 'newsArticles', $id);
         respond(['success' => true]);
     }
 
-    // ---------- Gallery ----------
+    // ---------- Gallery Albums & Gallery Items ----------
+    if ($route === '/admin/gallery-albums' && $method === 'GET') {
+        respond(database()->query(
+            "SELECT ga.*, (SELECT COUNT(*) FROM galleryItems gi WHERE gi.albumSlug = ga.slug) AS photoCount
+             FROM galleryAlbums ga ORDER BY ga.displayOrder ASC, ga.id ASC"
+        )->fetchAll());
+    }
+    if ($route === '/admin/gallery-albums' && $method === 'POST') {
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
+        $slug = inputString($data, 'slug', 120, true);
+        $title = inputString($data, 'title', 255, true);
+        $category = inputString($data, 'category', 120);
+        $location = inputString($data, 'location', 255);
+        $eventDate = inputString($data, 'eventDate', 120);
+        $description = inputString($data, 'description', 5000);
+        $coverImageUrl = inputString($data, 'coverImageUrl', 700);
+        $videoUrl = inputString($data, 'videoUrl', 700);
+        $credit = inputString($data, 'credit', 255);
+        $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : 0;
+        $status = $data['status'] ?? 'published';
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid album status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        $id = isset($data['id']) ? (int) $data['id'] : 0;
+        if ($id > 0) {
+            database()->prepare("UPDATE galleryAlbums SET slug=?, title=?, category=?, location=?, eventDate=?, description=?, coverImageUrl=?, videoUrl=?, credit=?, displayOrder=?, status=?, archivedAt=$archivedAtSql WHERE id=?")
+                ->execute([$slug, $title, $category, $location, $eventDate, $description, $coverImageUrl, $videoUrl, $credit, $displayOrder, $status, $id]);
+        } else {
+            database()->prepare("INSERT INTO galleryAlbums (slug, title, category, location, eventDate, description, coverImageUrl, videoUrl, credit, displayOrder, status, archivedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,$archivedAtSql)")
+                ->execute([$slug, $title, $category, $location, $eventDate, $description, $coverImageUrl, $videoUrl, $credit, $displayOrder, $status]);
+            $id = (int) database()->lastInsertId();
+        }
+        logAdminActivity((int) $actor['id'], 'saved_gallery_album', 'galleryAlbums', $id, ['title' => $title, 'status' => $status]);
+        $fetch = database()->prepare('SELECT * FROM galleryAlbums WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch());
+    }
+    if (preg_match('#^/admin/gallery-albums/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid album status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE galleryAlbums SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_gallery_album', 'galleryAlbums', $id, ['status' => $status]);
+        respond(['success' => true, 'status' => $status]);
+    }
+    if (preg_match('#^/admin/gallery-albums/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        database()->prepare('DELETE FROM galleryAlbums WHERE id = ?')->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_gallery_album', 'galleryAlbums', $id);
+        respond(['success' => true]);
+    }
+
     if ($route === '/admin/gallery' && $method === 'GET') {
-        respond(database()->query('SELECT * FROM galleryItems ORDER BY createdAt DESC')->fetchAll());
+        respond(database()->query('SELECT * FROM galleryItems ORDER BY displayOrder ASC, createdAt DESC')->fetchAll());
     }
     if ($route === '/admin/gallery' && $method === 'POST') {
         requireSameOrigin(); $user = currentUser(); $data = jsonBody();
@@ -1766,23 +3904,216 @@ function routeRequest(): void
         $mediaType = $data['mediaType'] ?? 'image';
         if (!in_array($mediaType, ['image', 'video'], true)) throw new ApiError(400, 'Invalid media type.');
         $category = inputString($data, 'category', 80);
+        $albumSlug = inputString($data, 'albumSlug', 120);
+        $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : 0;
         $status = $data['status'] ?? 'approved';
         if (!in_array($status, ['pending', 'approved', 'archived'], true)) throw new ApiError(400, 'Invalid gallery status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         if ($id > 0) {
-            $statement = database()->prepare('UPDATE galleryItems SET title=?, caption=?, url=?, mediaType=?, category=?, status=? WHERE id=?');
-            $statement->execute([$title, $caption, $url, $mediaType, $category, $status, $id]);
+            $statement = database()->prepare("UPDATE galleryItems SET title=?, caption=?, url=?, mediaType=?, category=?, albumSlug=?, displayOrder=?, status=?, archivedAt=$archivedAtSql WHERE id=?");
+            $statement->execute([$title, $caption, $url, $mediaType, $category, $albumSlug, $displayOrder, $status, $id]);
         } else {
-            $statement = database()->prepare('INSERT INTO galleryItems (title, caption, url, mediaType, category, status, createdBy) VALUES (?,?,?,?,?,?,?)');
-            $statement->execute([$title, $caption, $url, $mediaType, $category, $status, $user['id']]);
+            $statement = database()->prepare("INSERT INTO galleryItems (title, caption, url, mediaType, category, albumSlug, displayOrder, status, archivedAt, createdBy) VALUES (?,?,?,?,?,?,?,?, $archivedAtSql, ?)");
+            $statement->execute([$title, $caption, $url, $mediaType, $category, $albumSlug, $displayOrder, $status, $user['id']]);
             $id = (int) database()->lastInsertId();
         }
+        logAdminActivity((int) $user['id'], 'saved_gallery_item', 'galleryItems', $id, ['title' => $title, 'status' => $status]);
         $fetch = database()->prepare('SELECT * FROM galleryItems WHERE id = ?'); $fetch->execute([$id]);
         respond($fetch->fetch());
     }
+    if (preg_match('#^/admin/gallery/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['pending', 'approved', 'archived'], true)) throw new ApiError(400, 'Invalid gallery status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE galleryItems SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_gallery', 'galleryItems', $id, ['status' => $status]);
+        respond(['success' => true, 'status' => $status]);
+    }
+    if ($route === '/admin/gallery/reorder' && $method === 'POST') {
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
+        $itemIds = is_array($data['itemIds'] ?? null) ? $data['itemIds'] : [];
+        $stmt = database()->prepare('UPDATE galleryItems SET displayOrder = ? WHERE id = ?');
+        foreach (array_values($itemIds) as $index => $rawId) {
+            $gid = (int) $rawId;
+            if ($gid > 0) $stmt->execute([$index, $gid]);
+        }
+        logAdminActivity((int) $actor['id'], 'reordered_gallery', 'galleryItems', null, ['count' => count($itemIds)]);
+        respond(database()->query('SELECT * FROM galleryItems ORDER BY displayOrder ASC, createdAt DESC')->fetchAll());
+    }
     if (preg_match('#^/admin/gallery/(\d+)$#', $route, $matches) && $method === 'DELETE') {
-        requireSameOrigin();
-        $statement = database()->prepare('DELETE FROM galleryItems WHERE id = ?'); $statement->execute([(int) $matches[1]]);
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        $statement = database()->prepare('DELETE FROM galleryItems WHERE id = ?'); $statement->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_gallery_item', 'galleryItems', $id);
+        respond(['success' => true]);
+    }
+
+    // ---------- Partners (Full CRUD) ----------
+    if ($route === '/admin/partners' && $method === 'GET') {
+        respond(database()->query('SELECT * FROM partners ORDER BY displayOrder ASC, name ASC')->fetchAll());
+    }
+    if (preg_match('#^/admin/partners/(\d+)$#', $route, $matches) && $method === 'GET') {
+        $stmt = database()->prepare('SELECT * FROM partners WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $matches[1]]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'Partner not found.');
+        respond($row);
+    }
+    if ($route === '/admin/partners' && $method === 'POST') {
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
+        $name = inputString($data, 'name', 255, true);
+        $shortName = inputString($data, 'shortName', 80, true);
+        $role = inputString($data, 'role', 255, true);
+        $category = inputString($data, 'category', 80) ?: 'Institutional Partner';
+        $description = inputString($data, 'description', 5000);
+        $logoUrl = inputString($data, 'logoUrl', 700);
+        $websiteUrl = inputString($data, 'websiteUrl', 700);
+        $contactEmail = inputString($data, 'contactEmail', 320);
+        $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : 0;
+        $status = $data['status'] ?? 'published';
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid partner status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        $id = isset($data['id']) ? (int) $data['id'] : 0;
+        if ($id > 0) {
+            database()->prepare("UPDATE partners SET name=?, shortName=?, role=?, category=?, description=?, logoUrl=?, websiteUrl=?, contactEmail=?, displayOrder=?, status=?, archivedAt=$archivedAtSql WHERE id=?")
+                ->execute([$name, $shortName, $role, $category, $description, $logoUrl, $websiteUrl, $contactEmail, $displayOrder, $status, $id]);
+            logAdminActivity((int) $actor['id'], 'updated_partner', 'partners', $id, ['name' => $name, 'status' => $status]);
+        } else {
+            database()->prepare("INSERT INTO partners (name, shortName, role, category, description, logoUrl, websiteUrl, contactEmail, displayOrder, status, archivedAt) VALUES (?,?,?,?,?,?,?,?,?,?,$archivedAtSql)")
+                ->execute([$name, $shortName, $role, $category, $description, $logoUrl, $websiteUrl, $contactEmail, $displayOrder, $status]);
+            $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $actor['id'], 'created_partner', 'partners', $id, ['name' => $name]);
+        }
+        $fetch = database()->prepare('SELECT * FROM partners WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch());
+    }
+    if (preg_match('#^/admin/partners/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid partner status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE partners SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_partner', 'partners', $id, ['status' => $status]);
+        $fetch = database()->prepare('SELECT * FROM partners WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch() ?: ['success' => true]);
+    }
+    if (preg_match('#^/admin/partners/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        database()->prepare('DELETE FROM partners WHERE id = ?')->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_partner', 'partners', $id);
+        respond(['success' => true]);
+    }
+
+    // ---------- Resources (Full CRUD) ----------
+    if ($route === '/admin/resources' && $method === 'GET') {
+        respond(database()->query('SELECT * FROM resources ORDER BY displayOrder ASC, title ASC')->fetchAll());
+    }
+    if (preg_match('#^/admin/resources/(\d+)$#', $route, $matches) && $method === 'GET') {
+        $stmt = database()->prepare('SELECT * FROM resources WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $matches[1]]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'Resource not found.');
+        respond($row);
+    }
+    if ($route === '/admin/resources' && $method === 'POST') {
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
+        $title = inputString($data, 'title', 255, true);
+        $category = inputString($data, 'category', 120, true);
+        $fileType = inputString($data, 'fileType', 40) ?: 'Guide';
+        $description = inputString($data, 'description', 5000);
+        $fileLabel = inputString($data, 'fileLabel', 120);
+        $fileUrl = inputString($data, 'fileUrl', 700, true);
+        $accessLevel = $data['accessLevel'] ?? 'public';
+        if (!in_array($accessLevel, ['public', 'residents_only'], true)) throw new ApiError(400, 'Invalid access level.');
+        $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : 0;
+        $status = $data['status'] ?? 'published';
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid resource status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        $id = isset($data['id']) ? (int) $data['id'] : 0;
+        if ($id > 0) {
+            database()->prepare("UPDATE resources SET title=?, category=?, fileType=?, description=?, fileLabel=?, fileUrl=?, accessLevel=?, displayOrder=?, status=?, archivedAt=$archivedAtSql WHERE id=?")
+                ->execute([$title, $category, $fileType, $description, $fileLabel, $fileUrl, $accessLevel, $displayOrder, $status, $id]);
+            logAdminActivity((int) $actor['id'], 'updated_resource', 'resources', $id, ['title' => $title, 'status' => $status]);
+        } else {
+            database()->prepare("INSERT INTO resources (title, category, fileType, description, fileLabel, fileUrl, accessLevel, displayOrder, status, archivedAt, uploadedBy) VALUES (?,?,?,?,?,?,?,?,?,$archivedAtSql,?)")
+                ->execute([$title, $category, $fileType, $description, $fileLabel, $fileUrl, $accessLevel, $displayOrder, $status, (int) $actor['id']]);
+            $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $actor['id'], 'created_resource', 'resources', $id, ['title' => $title]);
+        }
+        $fetch = database()->prepare('SELECT * FROM resources WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch());
+    }
+    if (preg_match('#^/admin/resources/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid resource status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE resources SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_resource', 'resources', $id, ['status' => $status]);
+        $fetch = database()->prepare('SELECT * FROM resources WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch() ?: ['success' => true]);
+    }
+    if (preg_match('#^/admin/resources/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        database()->prepare('DELETE FROM resources WHERE id = ?')->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_resource', 'resources', $id);
+        respond(['success' => true]);
+    }
+
+    // ---------- Impact & Achievements (Full CRUD) ----------
+    if ($route === '/admin/impact' && $method === 'GET') {
+        respond(database()->query('SELECT * FROM impactRecords ORDER BY displayOrder ASC, id ASC')->fetchAll());
+    }
+    if (preg_match('#^/admin/impact/(\d+)$#', $route, $matches) && $method === 'GET') {
+        $stmt = database()->prepare('SELECT * FROM impactRecords WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $matches[1]]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'Impact record not found.');
+        respond($row);
+    }
+    if ($route === '/admin/impact' && $method === 'POST') {
+        requireSameOrigin(); $actor = currentUser(); $data = jsonBody();
+        $title = inputString($data, 'title', 255, true);
+        $category = inputString($data, 'category', 100) ?: 'Programme Milestone';
+        $metricValue = inputString($data, 'metricValue', 80);
+        $metricLabel = inputString($data, 'metricLabel', 160);
+        $description = inputString($data, 'description', 5000, true);
+        $period = inputString($data, 'period', 80);
+        $sourceNote = inputString($data, 'sourceNote', 255);
+        $imageUrl = inputString($data, 'imageUrl', 700);
+        $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : 0;
+        $status = $data['status'] ?? 'published';
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid impact status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        $id = isset($data['id']) ? (int) $data['id'] : 0;
+        if ($id > 0) {
+            database()->prepare("UPDATE impactRecords SET title=?, category=?, metricValue=?, metricLabel=?, description=?, period=?, sourceNote=?, imageUrl=?, displayOrder=?, status=?, archivedAt=$archivedAtSql WHERE id=?")
+                ->execute([$title, $category, $metricValue, $metricLabel, $description, $period, $sourceNote, $imageUrl, $displayOrder, $status, $id]);
+            logAdminActivity((int) $actor['id'], 'updated_impact', 'impactRecords', $id, ['title' => $title, 'status' => $status]);
+        } else {
+            database()->prepare("INSERT INTO impactRecords (title, category, metricValue, metricLabel, description, period, sourceNote, imageUrl, displayOrder, status, archivedAt) VALUES (?,?,?,?,?,?,?,?,?,?,$archivedAtSql)")
+                ->execute([$title, $category, $metricValue, $metricLabel, $description, $period, $sourceNote, $imageUrl, $displayOrder, $status]);
+            $id = (int) database()->lastInsertId();
+            logAdminActivity((int) $actor['id'], 'created_impact', 'impactRecords', $id, ['title' => $title]);
+        }
+        $fetch = database()->prepare('SELECT * FROM impactRecords WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch());
+    }
+    if (preg_match('#^/admin/impact/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1]; $data = jsonBody();
+        $status = (string) ($data['status'] ?? '');
+        if (!in_array($status, ['draft', 'published', 'archived'], true)) throw new ApiError(400, 'Invalid impact status.');
+        $archivedAtSql = $status === 'archived' ? 'NOW()' : 'NULL';
+        database()->prepare("UPDATE impactRecords SET status = ?, archivedAt = $archivedAtSql WHERE id = ?")->execute([$status, $id]);
+        logAdminActivity((int) $actor['id'], 'status_changed_impact', 'impactRecords', $id, ['status' => $status]);
+        $fetch = database()->prepare('SELECT * FROM impactRecords WHERE id = ?'); $fetch->execute([$id]);
+        respond($fetch->fetch() ?: ['success' => true]);
+    }
+    if (preg_match('#^/admin/impact/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin(); $actor = currentUser(); $id = (int) $matches[1];
+        database()->prepare('DELETE FROM impactRecords WHERE id = ?')->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_impact', 'impactRecords', $id);
         respond(['success' => true]);
     }
 
@@ -1889,44 +4220,50 @@ function routeRequest(): void
     }
 
     // =========================================================================
-    // Resident Teacher Profiles - Public endpoints
+    // Resident Teacher Profiles - Public endpoints (Privacy & Consent Aware)
     // =========================================================================
     if ($route === '/resident-teachers' && $method === 'GET') {
         try {
-            $limit = queryLimit(20, 100);
+            $limit = queryLimit(50, 200);
             $offset = (int) max(0, $_GET['offset'] ?? 0);
             $search = $_GET['search'] ?? null;
             $school = $_GET['school'] ?? null;
+            $district = $_GET['district'] ?? null;
+            $cohort = $_GET['cohort'] ?? null;
             $practice = $_GET['practice'] ?? null;
             $role = $_GET['role'] ?? null;
-            $sort = $_GET['sort'] ?? 'displayOrder';
+            $featured = $_GET['featured'] ?? null;
 
-            $sql = "SELECT * FROM resident_teachers WHERE status = 'published'";
+            $sql = "SELECT * FROM resident_teachers WHERE status = 'published' AND COALESCE(publicConsent, 1) = 1";
             $params = [];
             if ($search) {
-                $sql .= " AND (fullName LIKE ? OR bio LIKE ? OR contributions LIKE ?)";
+                $sql .= " AND (fullName LIKE ? OR bio LIKE ? OR contributions LIKE ? OR subjects LIKE ?)";
                 $like = "%$search%";
-                $params[] = $like; $params[] = $like; $params[] = $like;
+                array_push($params, $like, $like, $like, $like);
             }
-            if ($school) {
-                $sql .= " AND modelSchool = ?";
-                $params[] = $school;
-            }
-            if ($practice) {
-                $sql .= " AND bestPractice = ?";
-                $params[] = $practice;
-            }
-            if ($role) {
-                $sql .= " AND position = ?";
-                $params[] = $role;
-            }
+            if ($school) { $sql .= " AND modelSchool = ?"; $params[] = $school; }
+            if ($district) { $sql .= " AND district = ?"; $params[] = $district; }
+            if ($cohort) { $sql .= " AND cohort = ?"; $params[] = $cohort; }
+            if ($practice) { $sql .= " AND bestPractice = ?"; $params[] = $practice; }
+            if ($role) { $sql .= " AND position = ?"; $params[] = $role; }
+            if ($featured === '1' || $featured === 'true') { $sql .= " AND isFeatured = 1"; }
             $sql .= " ORDER BY isFeatured DESC, displayOrder ASC, fullName ASC LIMIT ? OFFSET ?";
             $params[] = $limit;
             $params[] = $offset;
 
             $statement = database()->prepare($sql);
             $statement->execute($params);
-            respond($statement->fetchAll());
+            $rows = $statement->fetchAll();
+            foreach ($rows as &$r) {
+                $pf = !empty($r['publicFieldsJson']) ? (json_decode((string) $r['publicFieldsJson'], true) ?: []) : [];
+                if (isset($pf['showEmail']) && !$pf['showEmail']) $r['email'] = '';
+                if (isset($pf['showPhone']) && !$pf['showPhone']) $r['phone'] = null;
+                if (isset($pf['showPhoto']) && !$pf['showPhoto']) $r['photoUrl'] = null;
+                if (isset($pf['showBio']) && !$pf['showBio']) $r['bio'] = null;
+                if (isset($pf['showSchool']) && !$pf['showSchool']) $r['modelSchool'] = null;
+                unset($r['supportingDocsJson'], $r['pendingProfileChangesJson'], $r['rejectionReason'], $r['infoRequestNote'], $r['publicFieldsJson']);
+            }
+            respond($rows);
         } catch (Throwable $error) {
             error_log('PTRP resident-teachers endpoint failure: ' . $error->getMessage());
             respond([]);
@@ -1935,12 +4272,19 @@ function routeRequest(): void
 
     if (preg_match('#^/resident-teachers/(\d+)$#', $route, $matches) && $method === 'GET') {
         try {
-            $statement = database()->prepare("SELECT * FROM resident_teachers WHERE id = ? AND status = 'published' LIMIT 1");
+            $statement = database()->prepare("SELECT * FROM resident_teachers WHERE id = ? AND status = 'published' AND COALESCE(publicConsent, 1) = 1 LIMIT 1");
             $statement->execute([(int) $matches[1]]);
             $teacher = $statement->fetch();
             if (!$teacher) throw new ApiError(404, 'Resident teacher not found.');
+            $pf = !empty($teacher['publicFieldsJson']) ? (json_decode((string) $teacher['publicFieldsJson'], true) ?: []) : [];
+            if (isset($pf['showEmail']) && !$pf['showEmail']) $teacher['email'] = '';
+            if (isset($pf['showPhone']) && !$pf['showPhone']) $teacher['phone'] = null;
+            if (isset($pf['showPhoto']) && !$pf['showPhoto']) $teacher['photoUrl'] = null;
+            if (isset($pf['showBio']) && !$pf['showBio']) $teacher['bio'] = null;
+            if (isset($pf['showSchool']) && !$pf['showSchool']) $teacher['modelSchool'] = null;
+            unset($teacher['supportingDocsJson'], $teacher['pendingProfileChangesJson'], $teacher['rejectionReason'], $teacher['infoRequestNote'], $teacher['publicFieldsJson']);
 
-            $bpStmt = database()->prepare("SELECT * FROM resident_best_practices WHERE teacherId = ? ORDER BY createdAt DESC");
+            $bpStmt = database()->prepare("SELECT * FROM resident_best_practices WHERE teacherId = ? AND status = 'published' ORDER BY COALESCE(publishedAt, createdAt) DESC");
             $bpStmt->execute([(int) $matches[1]]);
             $teacher['bestPractices'] = $bpStmt->fetchAll();
             respond($teacher);
@@ -1958,9 +4302,10 @@ function routeRequest(): void
             $category = $_GET['category'] ?? null;
             $teacherId = $_GET['teacherId'] ?? null;
 
-            $sql = "SELECT rbp.*, rt.fullName AS teacherName, rt.modelSchool FROM resident_best_practices rbp
+            $sql = "SELECT rbp.*, rt.fullName AS teacherName, COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS modelSchool
+                    FROM resident_best_practices rbp
                     JOIN resident_teachers rt ON rbp.teacherId = rt.id
-                    WHERE rt.status = 'published'";
+                    WHERE rbp.status = 'published' AND rt.status IN ('approved','published')";
             $params = [];
             if ($category) {
                 $sql .= " AND rbp.category = ?";
@@ -1970,7 +4315,7 @@ function routeRequest(): void
                 $sql .= " AND rbp.teacherId = ?";
                 $params[] = (int) $teacherId;
             }
-            $sql .= " ORDER BY rbp.publishedAt DESC LIMIT ?";
+            $sql .= " ORDER BY COALESCE(rbp.publishedAt, rbp.updatedAt) DESC LIMIT ?";
             $params[] = $limit;
 
             $statement = database()->prepare($sql);
@@ -1984,48 +4329,222 @@ function routeRequest(): void
 
     // Resident Teacher Registration (public)
     if ($route === '/resident-teachers/register' && $method === 'POST') {
+        requireSameOrigin();
         $data = jsonBody();
-        $fullName = inputString($data, 'fullName', 255, true);
-        $email = strtolower((string) inputString($data, 'email', 320, true));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError(400, 'Please provide a valid email address.');
-        $phone = inputString($data, 'phone', 64);
-        $gender = $data['gender'] ?? null;
-        if ($gender && !in_array($gender, ['male','female','other','prefer_not_to_say'], true)) throw new ApiError(400, 'Invalid gender.');
-        $modelSchool = inputString($data, 'modelSchool', 255);
-        $position = inputString($data, 'position', 255);
-        $bestPractice = inputString($data, 'bestPractice', 255);
-        $bestPracticeDescription = inputString($data, 'bestPracticeDescription', 5000);
-        $subjects = inputString($data, 'subjects', 5000);
-        $skills = inputString($data, 'skills', 5000);
-        $contributions = inputString($data, 'contributions', 5000);
-        $bio = inputString($data, 'bio', 5000);
-        $photoUrl = inputString($data, 'photoUrl', 700);
-
-        // Prevent duplicate email
-        $check = database()->prepare('SELECT id FROM resident_teachers WHERE LOWER(email) = ? LIMIT 1');
-        $check->execute([$email]);
-        if ($check->fetch()) throw new ApiError(409, 'A registration with this email already exists.');
-
-        $statement = database()->prepare(
-            'INSERT INTO resident_teachers (fullName, email, phone, gender, modelSchool, position, bestPractice, bestPracticeDescription, subjects, skills, contributions, bio, photoUrl, status, isFeatured, displayOrder)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\', 0, 0)'
-        );
-        $statement->execute([$fullName, $email, $phone, $gender, $modelSchool, $position, $bestPractice, $bestPracticeDescription, $subjects, $skills, $contributions, $bio, $photoUrl]);
-        $id = (int) database()->lastInsertId();
-
-        notifyAdmins('resident_teacher_submission', 'New resident teacher submission', ($fullName ?? '') . ' submitted a resident teacher profile for review.', '/residents');
-
-        $fetch = database()->prepare('SELECT * FROM resident_teachers WHERE id = ?');
-        $fetch->execute([$id]);
-        respond($fetch->fetch(), 201);
+        $created = registerResidentApplication($data, null, false);
+        respond($created, 201);
     }
 
     // =========================================================================
-    // Resident Teacher Management - Administrator endpoints
+    // Resident Applications Management & Best Practices Moderation (Admin / Editor)
     // =========================================================================
-    requireAdmin();
+    if ($route === '/admin/resident-applications' && $method === 'GET') {
+        requireAdmin();
+        $status = trim((string) ($_GET['status'] ?? ''));
+        $school = trim((string) ($_GET['school'] ?? ''));
+        $cohort = trim((string) ($_GET['cohort'] ?? ''));
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $sql = "SELECT rt.*, u.name AS reviewerName, lu.account_status AS userAccountStatus, lu.lastSignedIn AS userLastSignedIn,
+                       (SELECT COUNT(*) FROM resident_best_practices rbp WHERE rbp.teacherId = rt.id) AS practiceCount
+                FROM resident_teachers rt
+                LEFT JOIN users u ON rt.reviewedBy = u.id
+                LEFT JOIN users lu ON rt.userId = lu.id";
+        $where = [];
+        $params = [];
+        if ($status !== '' && $status !== 'all') { $where[] = 'rt.status = ?'; $params[] = $status; }
+        if ($school !== '' && $school !== 'all') { $where[] = 'rt.modelSchool = ?'; $params[] = $school; }
+        if ($cohort !== '' && $cohort !== 'all') { $where[] = 'rt.cohort = ?'; $params[] = $cohort; }
+        if ($search !== '') {
+            $where[] = '(rt.fullName LIKE ? OR rt.email LIKE ? OR rt.modelSchool LIKE ? OR rt.district LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like);
+        }
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' ORDER BY CASE rt.status WHEN \'pending\' THEN 0 WHEN \'under_review\' THEN 1 ELSE 2 END, rt.submittedAt DESC, rt.createdAt DESC';
+        $stmt = database()->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['supportingDocs'] = !empty($r['supportingDocsJson']) ? (json_decode((string) $r['supportingDocsJson'], true) ?: []) : [];
+            $r['pendingProfileChanges'] = !empty($r['pendingProfileChangesJson']) ? (json_decode((string) $r['pendingProfileChangesJson'], true) ?: null) : null;
+            unset($r['supportingDocsJson'], $r['pendingProfileChangesJson']);
+        }
+        respond($rows);
+    }
+
+    if ($route === '/admin/resident-applications/export' && $method === 'GET') {
+        requireAdmin();
+        $rows = database()->query("SELECT id, fullName, email, phone, gender, district, sector, modelSchool, hostTtc, cohort, participationYear, position, status, submittedAt, reviewedAt FROM resident_teachers ORDER BY submittedAt DESC")->fetchAll();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="ptrp-resident-applications-' . date('Y-m-d') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['ID', 'Full Name', 'Email', 'Phone', 'Gender', 'District', 'Sector', 'Model School', 'Host TTC', 'Cohort', 'Year', 'Position', 'Status', 'Submitted At', 'Reviewed At']);
+        foreach ($rows as $row) {
+            fputcsv($out, [$row['id'], $row['fullName'], $row['email'], $row['phone'], $row['gender'], $row['district'], $row['sector'], $row['modelSchool'], $row['hostTtc'], $row['cohort'], $row['participationYear'], $row['position'], $row['status'], $row['submittedAt'], $row['reviewedAt']]);
+        }
+        fclose($out);
+        exit;
+    }
+
+    if (preg_match('#^/admin/resident-applications/(\d+)$#', $route, $matches) && $method === 'GET') {
+        requireAdmin();
+        $id = (int) $matches[1];
+        $stmt = database()->prepare(
+            "SELECT rt.*, u.name AS reviewerName, lu.account_status AS userAccountStatus, lu.lastSignedIn AS userLastSignedIn
+             FROM resident_teachers rt
+             LEFT JOIN users u ON rt.reviewedBy = u.id
+             LEFT JOIN users lu ON rt.userId = lu.id
+             WHERE rt.id = ? LIMIT 1"
+        );
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) throw new ApiError(404, 'Resident application not found.');
+        $row['supportingDocs'] = !empty($row['supportingDocsJson']) ? (json_decode((string) $row['supportingDocsJson'], true) ?: []) : [];
+        $row['pendingProfileChanges'] = !empty($row['pendingProfileChangesJson']) ? (json_decode((string) $row['pendingProfileChangesJson'], true) ?: null) : null;
+        unset($row['supportingDocsJson'], $row['pendingProfileChangesJson']);
+
+        $histStmt = database()->prepare(
+            "SELECT rah.*, u.name AS actorName FROM resident_application_history rah LEFT JOIN users u ON rah.actorUserId = u.id WHERE rah.residentTeacherId = ? ORDER BY rah.createdAt DESC, rah.id DESC"
+        );
+        $histStmt->execute([$id]);
+        $row['history'] = $histStmt->fetchAll();
+
+        $fsStmt = database()->prepare("SELECT id, referenceNumber, submittedAt, status FROM formSubmissions WHERE linkedEntityType = 'resident_teachers' AND linkedEntityId = ? ORDER BY id DESC LIMIT 1");
+        $fsStmt->execute([$id]);
+        $fsRow = $fsStmt->fetch();
+        $row['formSubmission'] = $fsRow ?: null;
+        $row['attachments'] = $fsRow ? loadSubmissionAttachments((int) $fsRow['id']) : [];
+
+        $bpStmt = database()->prepare('SELECT id, title, category, status, createdAt FROM resident_best_practices WHERE teacherId = ? ORDER BY updatedAt DESC');
+        $bpStmt->execute([$id]);
+        $row['bestPractices'] = $bpStmt->fetchAll();
+
+        respond($row);
+    }
+
+    if (preg_match('#^/admin/resident-applications/(\d+)/decision$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
+        $data = jsonBody();
+        $action = (string) ($data['action'] ?? '');
+        $note = inputString($data, 'note', 4000) ?? inputString($data, 'reason', 4000) ?? '';
+        $validActions = ['under_review', 'approve', 'publish', 'reject', 'request_info', 'suspend', 'reinstate', 'approve_profile_changes'];
+        if (!in_array($action, $validActions, true)) {
+            throw new ApiError(400, 'Invalid application decision action.');
+        }
+        if (in_array($action, ['reject', 'request_info'], true) && trim($note) === '') {
+            throw new ApiError(400, $action === 'reject' ? 'Please provide a rejection reason.' : 'Please specify what additional information is requested.');
+        }
+
+        $pdo = database();
+        $pdo->beginTransaction();
+        try {
+            $find = $pdo->prepare('SELECT * FROM resident_teachers WHERE id = ? LIMIT 1 FOR UPDATE');
+            $find->execute([$id]);
+            $resident = $find->fetch();
+            if (!$resident) throw new ApiError(404, 'Resident application not found.');
+
+            $fromStatus = (string) $resident['status'];
+            $toStatus = $fromStatus;
+            $linkedUserId = !empty($resident['userId']) ? (int) $resident['userId'] : null;
+
+            if (!$linkedUserId) {
+                $uFind = $pdo->prepare('SELECT id, role FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1 FOR UPDATE');
+                $uFind->execute([(string) $resident['email']]);
+                $uRow = $uFind->fetch();
+                if ($uRow) {
+                    $linkedUserId = (int) $uRow['id'];
+                } elseif (in_array($action, ['approve', 'publish', 'reinstate'], true)) {
+                    $pdo->prepare("INSERT INTO users (name, email, role, account_status, account_type, loginMethod) VALUES (?, ?, 'user', 'active', 'resident_teacher', 'local')")
+                        ->execute([$resident['fullName'], strtolower((string) $resident['email'])]);
+                    $linkedUserId = (int) $pdo->lastInsertId();
+                }
+            }
+
+            if ($action === 'under_review') {
+                $toStatus = 'under_review';
+                $pdo->prepare("UPDATE resident_teachers SET status='under_review', userId=COALESCE(userId, ?), reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$linkedUserId, $actor['id'], $id]);
+            } elseif ($action === 'approve' || $action === 'publish') {
+                $toStatus = $action === 'publish' ? 'published' : 'approved';
+                $pubAtSql = $action === 'publish' ? 'COALESCE(publishedAt, NOW())' : 'publishedAt';
+                $pdo->prepare("UPDATE resident_teachers SET status=?, userId=?, rejectionReason=NULL, infoRequestNote=NULL, reviewedAt=NOW(), reviewedBy=?, publishedAt=$pubAtSql WHERE id=?")
+                    ->execute([$toStatus, $linkedUserId, $actor['id'], $id]);
+                if ($linkedUserId) {
+                    $pdo->prepare("UPDATE users SET account_status='active', account_type=IF(role IN ('admin','super_admin'), account_type, 'resident_teacher') WHERE id=?")
+                        ->execute([$linkedUserId]);
+                }
+            } elseif ($action === 'reject') {
+                $toStatus = 'rejected';
+                $pdo->prepare("UPDATE resident_teachers SET status='rejected', rejectionReason=?, reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$note, $actor['id'], $id]);
+                if ($linkedUserId) {
+                    $pdo->prepare("UPDATE users SET account_status='inactive' WHERE id=? AND role='user'")->execute([$linkedUserId]);
+                }
+            } elseif ($action === 'request_info') {
+                $toStatus = 'under_review';
+                $pdo->prepare("UPDATE resident_teachers SET status='under_review', infoRequestNote=?, reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$note, $actor['id'], $id]);
+            } elseif ($action === 'suspend') {
+                $toStatus = 'suspended';
+                $pdo->prepare("UPDATE resident_teachers SET status='suspended', infoRequestNote=COALESCE(NULLIF(?, ''), infoRequestNote), reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$note, $actor['id'], $id]);
+                if ($linkedUserId) {
+                    $pdo->prepare("UPDATE users SET account_status='inactive' WHERE id=? AND role='user'")->execute([$linkedUserId]);
+                }
+            } elseif ($action === 'reinstate') {
+                $toStatus = 'approved';
+                $pdo->prepare("UPDATE resident_teachers SET status='approved', rejectionReason=NULL, infoRequestNote=NULL, reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$actor['id'], $id]);
+                if ($linkedUserId) {
+                    $pdo->prepare("UPDATE users SET account_status='active' WHERE id=?")->execute([$linkedUserId]);
+                }
+            } elseif ($action === 'approve_profile_changes') {
+                $pending = !empty($resident['pendingProfileChangesJson']) ? (json_decode((string) $resident['pendingProfileChangesJson'], true) ?: []) : [];
+                $newSchool = $pending['modelSchool'] ?? $resident['modelSchool'];
+                $newCohort = $pending['cohort'] ?? $resident['cohort'];
+                $pdo->prepare("UPDATE resident_teachers SET modelSchool=?, cohort=?, pendingProfileChangesJson=NULL, reviewedAt=NOW(), reviewedBy=? WHERE id=?")
+                    ->execute([$newSchool, $newCohort, $actor['id'], $id]);
+            }
+
+            $pdo->prepare("UPDATE formSubmissions SET status=?, reviewNotes=COALESCE(NULLIF(?, ''), reviewNotes), reviewedAt=NOW(), reviewedBy=? WHERE linkedEntityType='resident_teachers' AND linkedEntityId=?")
+                ->execute([in_array($toStatus, ['approved', 'published'], true) ? 'approved' : ($toStatus === 'rejected' ? 'rejected' : 'under_review'), $note, $actor['id'], $id]);
+
+            $pdo->prepare('INSERT INTO resident_application_history (residentTeacherId, actorUserId, action, fromStatus, toStatus, note) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$id, $actor['id'], $action, $fromStatus, $toStatus, $note ?: null]);
+
+            $pdo->commit();
+        } catch (Throwable $err) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $err;
+        }
+
+        logAdminActivity((int) $actor['id'], 'resident_application_' . $action, 'resident_teachers', $id, ['from' => $fromStatus, 'to' => $toStatus, 'note' => $note]);
+
+        if (!empty($linkedUserId)) {
+            $notifMessages = [
+                'approve' => ['Application Approved', 'Your PTRP resident teacher registration has been approved. You can now sign in to the Residents Portal.', '/resident-portal'],
+                'publish' => ['Application Approved & Published', 'Your PTRP resident profile is approved and now visible in the directory. Welcome to the Residents Portal!', '/resident-portal'],
+                'reject' => ['Application Decision', 'Your resident registration was not approved. Reason: ' . $note, '/portal'],
+                'request_info' => ['Additional Information Requested', 'An administrator requested more information on your application: ' . $note, '/portal'],
+                'suspend' => ['Residents Portal Account Suspended', 'Your Residents Portal access has been suspended. Please contact an administrator.', '/portal'],
+                'reinstate' => ['Residents Portal Access Reinstated', 'Your Residents Portal access has been restored.', '/resident-portal'],
+                'approve_profile_changes' => ['Profile Change Approved', 'Your requested school/cohort update has been approved.', '/resident-portal'],
+            ];
+            if (isset($notifMessages[$action])) {
+                createNotification((int) $linkedUserId, 'resident_status_' . $action, $notifMessages[$action][0], $notifMessages[$action][1], $notifMessages[$action][2]);
+                sendResidentStatusEmail((string) $resident['email'], 'PTR Alumni Network: ' . $notifMessages[$action][0], $notifMessages[$action][1]);
+            }
+        }
+
+        $fetch = database()->prepare('SELECT * FROM resident_teachers WHERE id = ? LIMIT 1');
+        $fetch->execute([$id]);
+        respond($fetch->fetch());
+    }
 
     if ($route === '/admin/resident-teachers' && $method === 'GET') {
+        requireAdmin();
         $status = $_GET['status'] ?? null;
         $search = $_GET['search'] ?? null;
         $sql = "SELECT rt.*, u.name AS reviewerName FROM resident_teachers rt LEFT JOIN users u ON rt.reviewedBy = u.id";
@@ -2042,7 +4561,7 @@ function routeRequest(): void
 
     if ($route === '/admin/resident-teachers' && $method === 'POST') {
         requireSameOrigin();
-        $user = currentUser();
+        $user = requireAdmin();
         $data = jsonBody();
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         $fullName = inputString($data, 'fullName', 255, true);
@@ -2050,7 +4569,14 @@ function routeRequest(): void
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ApiError(400, 'Please provide a valid email address.');
         $phone = inputString($data, 'phone', 64);
         $gender = $data['gender'] ?? null;
+        $district = inputString($data, 'district', 120);
+        $sector = inputString($data, 'sector', 120);
         $modelSchool = inputString($data, 'modelSchool', 255);
+        $hostTtc = inputString($data, 'hostTtc', 160);
+        $cohort = inputString($data, 'cohort', 80);
+        $participationYear = inputString($data, 'participationYear', 40);
+        $teachingExperience = inputString($data, 'teachingExperience', 120);
+        $qualifications = inputString($data, 'qualifications', 4000);
         $position = inputString($data, 'position', 255);
         $bestPractice = inputString($data, 'bestPractice', 255);
         $bestPracticeDescription = inputString($data, 'bestPracticeDescription', 5000);
@@ -2061,15 +4587,15 @@ function routeRequest(): void
         $photoUrl = inputString($data, 'photoUrl', 700);
         $isAlumni = !empty($data['isAlumni']) ? 1 : 0;
         $status = $data['status'] ?? 'pending';
-        if (!in_array($status, ['pending','approved','published','rejected','unpublished'], true)) throw new ApiError(400, 'Invalid status.');
+        if (!in_array($status, ['draft','pending','under_review','approved','published','rejected','suspended','unpublished'], true)) throw new ApiError(400, 'Invalid status.');
         $isFeatured = !empty($data['isFeatured']);
         $displayOrder = (isset($data['displayOrder']) && is_numeric($data['displayOrder'])) ? (int) $data['displayOrder'] : 0;
 
         if ($id > 0) {
             $updates = [];
             $values = [];
-            $fields = ['fullName','email','phone','gender','modelSchool','position','bestPractice','bestPracticeDescription','subjects','skills','contributions','bio','photoUrl','status','isFeatured','isAlumni','displayOrder'];
-            $fieldValues = [$fullName,$email,$phone,$gender,$modelSchool,$position,$bestPractice,$bestPracticeDescription,$subjects,$skills,$contributions,$bio,$photoUrl,$status,$isFeatured ? 1 : 0,$isAlumni,$displayOrder];
+            $fields = ['fullName','email','phone','gender','district','sector','modelSchool','hostTtc','cohort','participationYear','teachingExperience','qualifications','position','bestPractice','bestPracticeDescription','subjects','skills','contributions','bio','photoUrl','status','isFeatured','isAlumni','displayOrder'];
+            $fieldValues = [$fullName,$email,$phone,$gender,$district,$sector,$modelSchool,$hostTtc,$cohort,$participationYear,$teachingExperience,$qualifications,$position,$bestPractice,$bestPracticeDescription,$subjects,$skills,$contributions,$bio,$photoUrl,$status,$isFeatured ? 1 : 0,$isAlumni,$displayOrder];
             foreach ($fields as $i => $field) {
                 $updates[] = "$field = ?";
                 $values[] = $fieldValues[$i];
@@ -2079,24 +4605,19 @@ function routeRequest(): void
             $statement = database()->prepare('UPDATE resident_teachers SET ' . implode(', ', $updates) . ' WHERE id = ?');
             $statement->execute($values);
         } else {
-            // Check duplicate email
             $check = database()->prepare('SELECT id FROM resident_teachers WHERE LOWER(email) = ? LIMIT 1');
             $check->execute([$email]);
             if ($check->fetch()) throw new ApiError(409, 'A registration with this email already exists.');
             $publishedAt = ($status === 'published') ? 'NOW()' : 'NULL';
             $statement = database()->prepare(
-                "INSERT INTO resident_teachers (fullName, email, phone, gender, modelSchool, position, bestPractice, bestPracticeDescription, subjects, skills, contributions, bio, photoUrl, status, isFeatured, isAlumni, displayOrder, publishedAt)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $publishedAt)"
+                "INSERT INTO resident_teachers (fullName, email, phone, gender, district, sector, modelSchool, hostTtc, cohort, participationYear, teachingExperience, qualifications, position, bestPractice, bestPracticeDescription, subjects, skills, contributions, bio, photoUrl, status, isFeatured, isAlumni, displayOrder, publishedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $publishedAt)"
             );
-            $statement->execute([$fullName, $email, $phone, $gender, $modelSchool, $position, $bestPractice, $bestPracticeDescription, $subjects, $skills, $contributions, $bio, $photoUrl, $status, $isFeatured ? 1 : 0, $isAlumni, $displayOrder]);
+            $statement->execute([$fullName, $email, $phone, $gender, $district, $sector, $modelSchool, $hostTtc, $cohort, $participationYear, $teachingExperience, $qualifications, $position, $bestPractice, $bestPracticeDescription, $subjects, $skills, $contributions, $bio, $photoUrl, $status, $isFeatured ? 1 : 0, $isAlumni, $displayOrder]);
             $id = (int) database()->lastInsertId();
         }
 
-        // Log activity
-        $action = $id > 0 ? 'updated_resident_teacher' : 'created_resident_teacher';
-        $logStmt = database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)');
-        $logStmt->execute([$user['id'], $action, 'resident_teacher', $id, json_encode(['fullName' => $fullName, 'email' => $email, 'status' => $status])]);
-
+        logAdminActivity((int) $user['id'], 'saved_resident_teacher', 'resident_teacher', $id, ['fullName' => $fullName, 'email' => $email, 'status' => $status]);
         $fetch = database()->prepare('SELECT * FROM resident_teachers WHERE id = ?');
         $fetch->execute([$id]);
         respond($fetch->fetch());
@@ -2104,11 +4625,11 @@ function routeRequest(): void
 
     if (preg_match('#^/admin/resident-teachers/(\d+)/status$#', $route, $matches) && $method === 'PATCH') {
         requireSameOrigin();
-        $user = currentUser();
+        $user = requireAdmin();
         $teacherId = (int) $matches[1];
         $data = jsonBody();
         $status = $data['status'] ?? '';
-        if (!in_array($status, ['pending','approved','published','rejected','unpublished'], true)) throw new ApiError(400, 'Invalid status.');
+        if (!in_array($status, ['draft','pending','under_review','approved','published','rejected','suspended','unpublished'], true)) throw new ApiError(400, 'Invalid status.');
         $isFeatured = isset($data['isFeatured']) ? (bool) $data['isFeatured'] : null;
         $displayOrder = isset($data['displayOrder']) && is_numeric($data['displayOrder']) ? (int) $data['displayOrder'] : null;
 
@@ -2133,12 +4654,13 @@ function routeRequest(): void
         }
 
         $values[] = $teacherId;
-        $statement = database()->prepare('UPDATE resident_teachers SET ' . implode(', ', $updates) . ' WHERE id = ?');
-        $statement->execute($values);
+        database()->prepare('UPDATE resident_teachers SET ' . implode(', ', $updates) . ' WHERE id = ?')->execute($values);
+        if (!empty($teacher['userId'])) {
+            $accStatus = in_array($status, ['approved', 'published'], true) ? 'active' : 'inactive';
+            database()->prepare("UPDATE users SET account_status = ? WHERE id = ? AND role = 'user'")->execute([$accStatus, (int) $teacher['userId']]);
+        }
 
-        // Log activity
-        $logStmt = database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)');
-        $logStmt->execute([$user['id'], 'status_changed_resident_teacher', 'resident_teacher', $teacherId, json_encode(['status' => $status, 'isFeatured' => $isFeatured, 'displayOrder' => $displayOrder])]);
+        logAdminActivity((int) $user['id'], 'status_changed_resident_teacher', 'resident_teacher', $teacherId, ['status' => $status, 'isFeatured' => $isFeatured, 'displayOrder' => $displayOrder]);
 
         $fetch = database()->prepare('SELECT * FROM resident_teachers WHERE id = ?');
         $fetch->execute([$teacherId]);
@@ -2147,7 +4669,7 @@ function routeRequest(): void
 
     if (preg_match('#^/admin/resident-teachers/(\d+)$#', $route, $matches) && $method === 'DELETE') {
         requireSameOrigin();
-        $user = currentUser();
+        $user = requireAdmin();
         $teacherId = (int) $matches[1];
         $teacherStmt = database()->prepare('SELECT fullName FROM resident_teachers WHERE id = ? LIMIT 1');
         $teacherStmt->execute([$teacherId]);
@@ -2156,119 +4678,181 @@ function routeRequest(): void
 
         database()->prepare('DELETE FROM resident_best_practices WHERE teacherId = ?')->execute([$teacherId]);
         database()->prepare('DELETE FROM resident_teachers WHERE id = ?')->execute([$teacherId]);
-
-        $logStmt = database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)');
-        $logStmt->execute([$user['id'], 'deleted_resident_teacher', 'resident_teacher', $teacherId, json_encode(['fullName' => $teacher['fullName']])]);
+        logAdminActivity((int) $user['id'], 'deleted_resident_teacher', 'resident_teacher', $teacherId, ['fullName' => $teacher['fullName']]);
 
         respond(['success' => true]);
     }
 
-    // Best Practices - Admin CRUD
+    // Best Practices - Admin & Editor Moderation CRUD
     if ($route === '/admin/resident-best-practices' && $method === 'GET') {
-        respond(database()->query(
-            "SELECT rbp.*, rt.fullName AS teacherName, rt.modelSchool
-             FROM resident_best_practices rbp
-             LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id
-             ORDER BY rbp.updatedAt DESC"
-        )->fetchAll());
+        requireEditor();
+        $status = trim((string) ($_GET['status'] ?? ''));
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $sql = "SELECT rbp.*, rt.fullName AS teacherName, rt.email AS teacherEmail, COALESCE(NULLIF(rbp.modelSchool, ''), rt.modelSchool) AS resolvedSchool,
+                       (SELECT COUNT(*) FROM best_practice_attachments bpa WHERE bpa.practiceId = rbp.id) AS attachmentCount,
+                       (SELECT COUNT(*) FROM best_practice_comments bpc WHERE bpc.practiceId = rbp.id AND bpc.status != 'deleted') AS commentCount
+                FROM resident_best_practices rbp
+                LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id";
+        $where = [];
+        $params = [];
+        if ($status !== '' && $status !== 'all') { $where[] = 'rbp.status = ?'; $params[] = $status; }
+        if ($search !== '') {
+            $where[] = '(rbp.title LIKE ? OR rbp.description LIKE ? OR rt.fullName LIKE ? OR rbp.subject LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like);
+        }
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' ORDER BY CASE rbp.status WHEN \'pending_review\' THEN 0 WHEN \'changes_requested\' THEN 1 ELSE 2 END, rbp.updatedAt DESC';
+        $stmt = database()->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+        $attStmt = database()->prepare('SELECT * FROM best_practice_attachments WHERE practiceId = ? ORDER BY id ASC');
+        foreach ($rows as &$r) {
+            $attStmt->execute([(int) $r['id']]);
+            $r['attachments'] = $attStmt->fetchAll();
+        }
+        respond($rows);
     }
 
     if ($route === '/admin/resident-best-practices' && $method === 'POST') {
         requireSameOrigin();
-        $user = currentUser();
+        $user = requireEditor();
         $data = jsonBody();
         $id = isset($data['id']) ? (int) $data['id'] : 0;
         $teacherId = isset($data['teacherId']) ? (int) $data['teacherId'] : 0;
         if (!$teacherId) throw new ApiError(400, 'Teacher ID is required.');
         $title = inputString($data, 'title', 255, true);
         $category = inputString($data, 'category', 120, true);
-        $description = inputString($data, 'description', 5000, true);
+        $description = inputString($data, 'description', 10000, true);
+        $modelSchool = inputString($data, 'modelSchool', 255);
+        $subject = inputString($data, 'subject', 160);
+        $educationLevel = inputString($data, 'educationLevel', 120);
+        $cohort = inputString($data, 'cohort', 80);
+        $teachingChallenge = inputString($data, 'teachingChallenge', 8000);
+        $strategy = inputString($data, 'strategy', 255);
+        $implementationSteps = inputString($data, 'implementationSteps', 20000);
+        $learningOutcomes = inputString($data, 'learningOutcomes', 8000);
+        $lessonsLearned = inputString($data, 'lessonsLearned', 8000);
+        $recommendations = inputString($data, 'recommendations', 8000);
         $mediaUrl = inputString($data, 'mediaUrl', 700);
         $mediaType = $data['mediaType'] ?? null;
         if ($mediaType && !in_array($mediaType, ['image','video','document'], true)) throw new ApiError(400, 'Invalid media type.');
+        $status = (string) ($data['status'] ?? 'published');
+        if (!in_array($status, ['draft','pending_review','changes_requested','approved','published','rejected','archived'], true)) {
+            throw new ApiError(400, 'Invalid best practice status.');
+        }
+        $isFeatured = !empty($data['isFeatured']) ? 1 : 0;
+        $pubAtSql = $status === 'published' ? 'COALESCE(publishedAt, NOW())' : 'publishedAt';
 
         if ($id > 0) {
-            $statement = database()->prepare('UPDATE resident_best_practices SET teacherId=?, title=?, category=?, description=?, mediaUrl=?, mediaType=? WHERE id=?');
-            $statement->execute([$teacherId, $title, $category, $description, $mediaUrl, $mediaType, $id]);
+            $statement = database()->prepare("UPDATE resident_best_practices SET teacherId=?, title=?, category=?, modelSchool=?, subject=?, educationLevel=?, cohort=?, description=?, teachingChallenge=?, strategy=?, implementationSteps=?, learningOutcomes=?, lessonsLearned=?, recommendations=?, mediaUrl=?, mediaType=?, status=?, isFeatured=?, publishedAt=$pubAtSql WHERE id=?");
+            $statement->execute([$teacherId, $title, $category, $modelSchool, $subject, $educationLevel, $cohort, $description, $teachingChallenge, $strategy, $implementationSteps, $learningOutcomes, $lessonsLearned, $recommendations, $mediaUrl, $mediaType, $status, $isFeatured, $id]);
         } else {
-            $statement = database()->prepare('INSERT INTO resident_best_practices (teacherId, title, category, description, mediaUrl, mediaType) VALUES (?, ?, ?, ?, ?, ?)');
-            $statement->execute([$teacherId, $title, $category, $description, $mediaUrl, $mediaType]);
+            $pubVal = $status === 'published' ? 'NOW()' : 'NULL';
+            $statement = database()->prepare("INSERT INTO resident_best_practices (teacherId, title, category, modelSchool, subject, educationLevel, cohort, description, teachingChallenge, strategy, implementationSteps, learningOutcomes, lessonsLearned, recommendations, mediaUrl, mediaType, status, isFeatured, publishedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $pubVal)");
+            $statement->execute([$teacherId, $title, $category, $modelSchool, $subject, $educationLevel, $cohort, $description, $teachingChallenge, $strategy, $implementationSteps, $learningOutcomes, $lessonsLearned, $recommendations, $mediaUrl, $mediaType, $status, $isFeatured]);
             $id = (int) database()->lastInsertId();
         }
 
-        $logStmt = database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)');
-        $logStmt->execute([$user['id'], $id > 0 ? 'updated_best_practice' : 'created_best_practice', 'resident_best_practice', $id, json_encode(['title' => $title, 'category' => $category, 'teacherId' => $teacherId])]);
-
+        logAdminActivity((int) $user['id'], 'saved_best_practice', 'resident_best_practice', $id, ['title' => $title, 'status' => $status]);
         $fetch = database()->prepare('SELECT * FROM resident_best_practices WHERE id = ?');
         $fetch->execute([$id]);
         respond($fetch->fetch());
     }
 
+    if (preg_match('#^/admin/resident-best-practices/(\d+)/review$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $actor = requireEditor();
+        $practiceId = (int) $matches[1];
+        $data = jsonBody();
+        $action = (string) ($data['action'] ?? '');
+        $feedback = inputString($data, 'feedback', 4000) ?? inputString($data, 'reviewFeedback', 4000) ?? '';
+        if (!in_array($action, ['publish', 'approve', 'request_changes', 'reject', 'archive', 'restore', 'feature', 'unfeature'], true)) {
+            throw new ApiError(400, 'Invalid moderation action.');
+        }
+        if (in_array($action, ['request_changes', 'reject'], true) && trim($feedback) === '') {
+            throw new ApiError(400, 'Please provide feedback or a reason for this decision.');
+        }
+
+        $find = database()->prepare('SELECT rbp.*, rt.userId AS residentUserId FROM resident_best_practices rbp LEFT JOIN resident_teachers rt ON rbp.teacherId = rt.id WHERE rbp.id = ? LIMIT 1');
+        $find->execute([$practiceId]);
+        $practice = $find->fetch();
+        if (!$practice) throw new ApiError(404, 'Best practice not found.');
+
+        if ($action === 'feature' || $action === 'unfeature') {
+            $featuredVal = $action === 'feature' ? 1 : 0;
+            database()->prepare('UPDATE resident_best_practices SET isFeatured = ? WHERE id = ?')->execute([$featuredVal, $practiceId]);
+        } else {
+            $statusMap = [
+                'publish' => 'published',
+                'approve' => 'published',
+                'request_changes' => 'changes_requested',
+                'reject' => 'rejected',
+                'archive' => 'archived',
+                'restore' => 'draft',
+            ];
+            $nextStatus = $statusMap[$action];
+            $pubSql = $nextStatus === 'published' ? ', publishedAt = COALESCE(publishedAt, NOW())' : '';
+            database()->prepare("UPDATE resident_best_practices SET status = ?, reviewFeedback = ?, reviewedBy = ?, reviewedAt = NOW() $pubSql WHERE id = ?")
+                ->execute([$nextStatus, $feedback ?: null, $actor['id'], $practiceId]);
+
+            $targetUserId = (int) ($practice['userId'] ?: $practice['residentUserId'] ?: 0);
+            if ($targetUserId > 0) {
+                $titles = [
+                    'published' => ['Best Practice Published', 'Your best practice "' . $practice['title'] . '" has been approved and published in the public library.', '/practices/' . $practiceId],
+                    'changes_requested' => ['Changes Requested on Best Practice', 'Feedback for "' . $practice['title'] . '": ' . $feedback, '/resident-portal'],
+                    'rejected' => ['Best Practice Submission Declined', 'Your submission "' . $practice['title'] . '" was declined: ' . $feedback, '/resident-portal'],
+                ];
+                if (isset($titles[$nextStatus])) {
+                    createNotification($targetUserId, 'practice_' . $nextStatus, $titles[$nextStatus][0], $titles[$nextStatus][1], $titles[$nextStatus][2]);
+                }
+            }
+        }
+
+        logAdminActivity((int) $actor['id'], 'best_practice_' . $action, 'resident_best_practice', $practiceId, ['feedback' => $feedback]);
+        $fetch = database()->prepare('SELECT * FROM resident_best_practices WHERE id = ? LIMIT 1');
+        $fetch->execute([$practiceId]);
+        respond($fetch->fetch());
+    }
+
     if (preg_match('#^/admin/resident-best-practices/(\d+)$#', $route, $matches) && $method === 'DELETE') {
         requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
         $statement = database()->prepare('DELETE FROM resident_best_practices WHERE id = ?');
-        $statement->execute([(int) $matches[1]]);
+        $statement->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_best_practice', 'resident_best_practice', $id);
         respond(['success' => true]);
     }
 
-    // =========================================================================
-    // Social Media Integration - Public endpoints
-    // =========================================================================
-    if ($route === '/social/platforms' && $method === 'GET') {
-        $settings = config();
-        $platforms = [
-            'facebook' => [
-                'name' => 'Facebook',
-                'icon' => 'facebook',
-                'configured' => !empty($settings['social_facebook_app_id']) && !empty($settings['social_facebook_app_secret']),
-                'oauthUrl' => null,
-            ],
-            'instagram' => [
-                'name' => 'Instagram',
-                'icon' => 'instagram',
-                'configured' => !empty($settings['social_instagram_app_id']) && !empty($settings['social_instagram_app_secret']),
-                'oauthUrl' => null,
-            ],
-            'youtube' => [
-                'name' => 'YouTube',
-                'icon' => 'youtube',
-                'configured' => !empty($settings['social_youtube_api_key']),
-                'oauthUrl' => null,
-            ],
-            'tiktok' => [
-                'name' => 'TikTok',
-                'icon' => 'tiktok',
-                'configured' => !empty($settings['social_tiktok_app_id']) && !empty($settings['social_tiktok_app_secret']),
-                'oauthUrl' => null,
-            ],
-        ];
-        respond($platforms);
+    // Best Practices Comments Moderation
+    if ($route === '/admin/best-practices/comments' && $method === 'GET') {
+        requireAdmin();
+        respond(database()->query(
+            "SELECT bpc.*, rbp.title AS practiceTitle
+             FROM best_practice_comments bpc
+             LEFT JOIN resident_best_practices rbp ON bpc.practiceId = rbp.id
+             WHERE bpc.status != 'deleted'
+             ORDER BY CASE bpc.status WHEN 'reported' THEN 0 ELSE 1 END, bpc.createdAt DESC LIMIT 200"
+        )->fetchAll());
     }
 
-    if ($route === '/social/posts' && $method === 'GET') {
-        $limit = queryLimit(20, 100);
-        $platform = $_GET['platform'] ?? null;
-        $section = $_GET['section'] ?? null;
+    if (preg_match('#^/admin/best-practices/comments/(\d+)/restore$#', $route, $matches) && $method === 'PATCH') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
+        database()->prepare("UPDATE best_practice_comments SET status='visible', reportReason=NULL WHERE id=?")->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'restored_practice_comment', 'best_practice_comments', $id);
+        respond(['success' => true]);
+    }
 
-        $sql = "SELECT sp.*, sa.accountName, sa.platform as accountPlatform
-                FROM social_posts sp
-                JOIN social_accounts sa ON sp.accountId = sa.id
-                WHERE sp.websiteStatus = 'approved'";
-        $params = [];
-        if ($platform) {
-            $sql .= " AND sp.platform = ?";
-            $params[] = $platform;
-        }
-        if ($section) {
-            $sql .= " AND sp.websiteSection = ?";
-            $params[] = $section;
-        }
-        $sql .= " ORDER BY sp.publishedAt DESC LIMIT ?";
-        $params[] = $limit;
-
-        $statement = database()->prepare($sql);
-        $statement->execute($params);
-        respond($statement->fetchAll());
+    if (preg_match('#^/admin/best-practices/comments/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        $actor = requireAdmin();
+        $id = (int) $matches[1];
+        database()->prepare("UPDATE best_practice_comments SET status='deleted' WHERE id=?")->execute([$id]);
+        logAdminActivity((int) $actor['id'], 'deleted_practice_comment', 'best_practice_comments', $id);
+        respond(['success' => true]);
     }
 
     // =========================================================================
@@ -2277,7 +4861,7 @@ function routeRequest(): void
     requireAdmin();
 
     if ($route === '/admin/social/accounts' && $method === 'GET') {
-        $rows = database()->query("SELECT id, platform, accountId, accountName, pageId, status, lastSyncAt, syncError, createdAt, updatedAt FROM social_accounts ORDER BY platform, accountName")->fetchAll();
+        $rows = database()->query("SELECT id, platform, accountId, accountName, pageId, status, syncSchedule, lastSyncAt, syncError, createdAt, updatedAt FROM social_accounts ORDER BY platform, accountName")->fetchAll();
         respond($rows);
     }
 
@@ -2292,22 +4876,26 @@ function routeRequest(): void
         $accessToken = inputString($data, 'accessToken', 5000);
         $refreshToken = inputString($data, 'refreshToken', 5000);
         $tokenExpiresAt = isset($data['tokenExpiresAt']) && $data['tokenExpiresAt'] !== '' ? $data['tokenExpiresAt'] : null;
+        $syncSchedule = inputString($data, 'syncSchedule', 20) ?? 'daily';
+        if (!in_array($syncSchedule, ['manual', 'hourly', 'daily', 'weekly'], true)) {
+            $syncSchedule = 'daily';
+        }
 
-        if (!in_array($platform, ['facebook', 'instagram', 'youtube', 'tiktok'], true)) {
+        if (!in_array($platform, ['facebook', 'instagram', 'youtube', 'tiktok', 'x', 'website'], true)) {
             throw new ApiError(400, 'Invalid platform.');
         }
 
         $statement = database()->prepare(
-            'INSERT INTO social_accounts (platform, accountId, accountName, pageId, accessToken, refreshToken, tokenExpiresAt, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, \'connected\')
+            'INSERT INTO social_accounts (platform, accountId, accountName, pageId, accessToken, refreshToken, tokenExpiresAt, status, syncSchedule)
+             VALUES (?, ?, ?, ?, ?, ?, ?, \'connected\', ?)
              ON DUPLICATE KEY UPDATE accountName = VALUES(accountName), pageId = VALUES(pageId),
              accessToken = VALUES(accessToken), refreshToken = VALUES(refreshToken),
-             tokenExpiresAt = VALUES(tokenExpiresAt), status = \'connected\', updatedAt = NOW()'
+             tokenExpiresAt = VALUES(tokenExpiresAt), status = \'connected\', syncSchedule = VALUES(syncSchedule), updatedAt = NOW()'
         );
-        $statement->execute([$platform, $accountId, $accountName, $pageId, $accessToken, $refreshToken, $tokenExpiresAt]);
+        $statement->execute([$platform, $accountId, $accountName, $pageId, $accessToken, $refreshToken, $tokenExpiresAt, $syncSchedule]);
 
-        $fetch = database()->prepare('SELECT * FROM social_accounts WHERE id = ?');
-        $fetch->execute([(int) database()->lastInsertId()]);
+        $fetch = database()->prepare('SELECT id, platform, accountId, accountName, pageId, status, syncSchedule, lastSyncAt, syncError, createdAt, updatedAt FROM social_accounts WHERE platform = ? AND accountId = ? LIMIT 1');
+        $fetch->execute([$platform, $accountId]);
         respond($fetch->fetch(), 201);
     }
 
@@ -2319,24 +4907,224 @@ function routeRequest(): void
     }
 
     if ($route === '/admin/social/posts' && $method === 'GET') {
-        $status = $_GET['status'] ?? 'pending';
+        $status = $_GET['status'] ?? 'all';
         $platform = $_GET['platform'] ?? null;
-        $limit = queryLimit(50, 200);
+        $section = $_GET['section'] ?? null;
+        $category = $_GET['category'] ?? null;
+        $limit = queryLimit(100, 300);
 
-        $sql = "SELECT sp.*, sa.accountName FROM social_posts sp
-                JOIN social_accounts sa ON sp.accountId = sa.id
-                WHERE sp.websiteStatus = ?";
-        $params = [$status];
+        $sql = "SELECT sp.*, COALESCE(sa.accountName, sp.authorName, 'Manual Import') AS accountName, u.name AS approverName
+                FROM social_posts sp
+                LEFT JOIN social_accounts sa ON sp.accountId = sa.id
+                LEFT JOIN users u ON sp.approvedBy = u.id
+                WHERE 1=1";
+        $params = [];
+        if ($status && $status !== 'all') {
+            $sql .= " AND sp.websiteStatus = ?";
+            $params[] = $status;
+        }
         if ($platform) {
             $sql .= " AND sp.platform = ?";
             $params[] = $platform;
         }
-        $sql .= " ORDER BY sp.createdAt DESC LIMIT ?";
+        if ($section) {
+            $sql .= " AND sp.websiteSection = ?";
+            $params[] = $section;
+        }
+        if ($category) {
+            $sql .= " AND sp.category = ?";
+            $params[] = $category;
+        }
+        $sql .= " ORDER BY sp.isFeatured DESC, sp.displayOrder ASC, COALESCE(sp.publishedAt, sp.createdAt) DESC LIMIT ?";
         $params[] = $limit;
 
         $statement = database()->prepare($sql);
         $statement->execute($params);
         respond($statement->fetchAll());
+    }
+
+    if ($route === '/admin/social/inspect-url' && $method === 'POST') {
+        requireSameOrigin();
+        $data = jsonBody();
+        $url = trim((string) ($data['url'] ?? ''));
+        if ($url === '' || strlen($url) > 700) {
+            throw new ApiError(400, 'Please enter a valid public HTTPS URL.');
+        }
+        respond(inspectPublicSocialOrWebUrl($url));
+    }
+
+    if ($route === '/admin/social/import' && $method === 'POST') {
+        requireSameOrigin();
+        $user = currentUser();
+        $data = jsonBody();
+
+        $postUrl = inputString($data, 'postUrl', 700, true);
+        $platform = inputString($data, 'platform', 50, true);
+        if (!in_array($platform, ['facebook', 'instagram', 'youtube', 'tiktok', 'x', 'website'], true)) {
+            throw new ApiError(400, 'Unsupported source platform.');
+        }
+        if (!preg_match('#^https?://#i', $postUrl)) {
+            throw new ApiError(400, 'Original URL must start with https:// or http://.');
+        }
+
+        $platformPostId = inputString($data, 'platformPostId', 255);
+        if (!$platformPostId) {
+            $ytId = extractYouTubeVideoIdFromUrl($postUrl);
+            $platformPostId = $ytId ? $ytId : substr(sha1(strtolower(trim($postUrl))), 0, 32);
+        }
+
+        $dupStmt = database()->prepare('SELECT id, title, websiteStatus FROM social_posts WHERE (platform = ? AND platformPostId = ?) OR postUrl = ? LIMIT 1');
+        $dupStmt->execute([$platform, $platformPostId, $postUrl]);
+        if ($existing = $dupStmt->fetch()) {
+            throw new ApiError(409, 'Duplicate content detected: this URL has already been imported (Record #' . $existing['id'] . ').');
+        }
+
+        $title = inputString($data, 'title', 300);
+        $message = isset($data['message']) ? trim((string) $data['message']) : null;
+        $mediaType = inputString($data, 'mediaType', 30) ?? ($platform === 'youtube' ? 'video' : 'image');
+        if (!in_array($mediaType, ['image', 'video', 'carousel', 'text'], true)) {
+            $mediaType = 'text';
+        }
+        $mediaUrl = inputString($data, 'mediaUrl', 700);
+        $thumbnailUrl = inputString($data, 'thumbnailUrl', 700) ?? $mediaUrl;
+        $embedUrl = inputString($data, 'embedUrl', 700);
+        $authorName = inputString($data, 'authorName', 255) ?? 'PTR Alumni Network';
+        $category = inputString($data, 'category', 120);
+        $tags = inputString($data, 'tags', 500);
+        $attribution = inputString($data, 'attribution', 255) ?? $authorName;
+        $schoolName = inputString($data, 'schoolName', 255);
+        $publishedAt = !empty($data['publishedAt']) ? date('Y-m-d H:i:s', strtotime((string) $data['publishedAt'])) : null;
+        $websiteSection = inputString($data, 'websiteSection', 50);
+        if ($websiteSection && !in_array($websiteSection, ['gallery', 'news', 'videos', 'homepage', 'impact', 'schools'], true)) {
+            throw new ApiError(400, 'Invalid destination website section.');
+        }
+        $websiteStatus = inputString($data, 'websiteStatus', 30) ?? 'pending';
+        if (!in_array($websiteStatus, ['pending', 'approved', 'rejected', 'published', 'archived'], true)) {
+            $websiteStatus = 'pending';
+        }
+        $isFeatured = !empty($data['isFeatured']) ? 1 : 0;
+        $displayOrder = (int) ($data['displayOrder'] ?? 0);
+        $isApprovedNow = in_array($websiteStatus, ['approved', 'published'], true);
+
+        $stmt = database()->prepare(
+            'INSERT INTO social_posts
+             (accountId, platform, platformPostId, authorName, title, message, mediaUrl, mediaType, thumbnailUrl, embedUrl, postUrl, category, tags, attribution, schoolName, publishedAt, websiteStatus, websiteSection, displayOrder, isFeatured, approvedBy, approvedAt, updatedBy)
+             VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $platform,
+            $platformPostId,
+            $authorName,
+            $title,
+            $message,
+            $mediaUrl,
+            $mediaType,
+            $thumbnailUrl,
+            $embedUrl,
+            $postUrl,
+            $category,
+            $tags,
+            $attribution,
+            $schoolName,
+            $publishedAt,
+            $websiteStatus,
+            $websiteSection,
+            $displayOrder,
+            $isFeatured,
+            $isApprovedNow ? $user['id'] : null,
+            $isApprovedNow ? date('Y-m-d H:i:s') : null,
+            $user['id'],
+        ]);
+        $newId = (int) database()->lastInsertId();
+
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$user['id'], 'social_import', 'social_post', $newId, 'Imported ' . $platform . ' item: ' . ($title ?: $postUrl)]);
+
+        $fetch = database()->prepare('SELECT sp.*, COALESCE(sa.accountName, sp.authorName) AS accountName, u.name AS approverName FROM social_posts sp LEFT JOIN social_accounts sa ON sp.accountId = sa.id LEFT JOIN users u ON sp.approvedBy = u.id WHERE sp.id = ?');
+        $fetch->execute([$newId]);
+        respond($fetch->fetch(), 201);
+    }
+
+    if ($route === '/admin/social/posts/reorder' && $method === 'POST') {
+        requireSameOrigin();
+        $data = jsonBody();
+        $items = $data['items'] ?? null;
+        if (!is_array($items)) throw new ApiError(400, 'Expected items array.');
+        $stmt = database()->prepare('UPDATE social_posts SET displayOrder = ? WHERE id = ?');
+        foreach ($items as $item) {
+            if (!empty($item['id'])) {
+                $stmt->execute([(int) ($item['displayOrder'] ?? 0), (int) $item['id']]);
+            }
+        }
+        respond(['success' => true]);
+    }
+
+    if (preg_match('#^/admin/social/posts/(\d+)$#', $route, $matches) && $method === 'PUT') {
+        requireSameOrigin();
+        $user = currentUser();
+        $postId = (int) $matches[1];
+        $stmt = database()->prepare('SELECT * FROM social_posts WHERE id = ? LIMIT 1');
+        $stmt->execute([$postId]);
+        $existing = $stmt->fetch();
+        if (!$existing) throw new ApiError(404, 'Social post not found.');
+
+        $data = jsonBody();
+        $websiteSection = array_key_exists('websiteSection', $data) ? inputString($data, 'websiteSection', 50) : $existing['websiteSection'];
+        if ($websiteSection && !in_array($websiteSection, ['gallery', 'news', 'videos', 'homepage', 'impact', 'schools'], true)) {
+            throw new ApiError(400, 'Invalid website section.');
+        }
+        $websiteStatus = array_key_exists('websiteStatus', $data) ? inputString($data, 'websiteStatus', 30) : $existing['websiteStatus'];
+        if (!$websiteStatus || !in_array($websiteStatus, ['pending', 'approved', 'rejected', 'published', 'archived'], true)) {
+            $websiteStatus = $existing['websiteStatus'];
+        }
+        $isApprovedNow = in_array($websiteStatus, ['approved', 'published'], true);
+        $publishedAt = array_key_exists('publishedAt', $data)
+            ? (!empty($data['publishedAt']) ? date('Y-m-d H:i:s', strtotime((string) $data['publishedAt'])) : null)
+            : $existing['publishedAt'];
+
+        $update = database()->prepare(
+            'UPDATE social_posts
+             SET title = ?, message = ?, authorName = ?, mediaUrl = ?, mediaType = ?, thumbnailUrl = ?, embedUrl = ?, postUrl = ?, category = ?, tags = ?, attribution = ?, schoolName = ?, publishedAt = ?, websiteStatus = ?, websiteSection = ?, isFeatured = ?, displayOrder = ?, approvedBy = ?, approvedAt = ?, updatedBy = ?
+             WHERE id = ?'
+        );
+        $update->execute([
+            array_key_exists('title', $data) ? inputString($data, 'title', 300) : $existing['title'],
+            array_key_exists('message', $data) ? trim((string) $data['message']) : $existing['message'],
+            array_key_exists('authorName', $data) ? inputString($data, 'authorName', 255) : $existing['authorName'],
+            array_key_exists('mediaUrl', $data) ? inputString($data, 'mediaUrl', 700) : $existing['mediaUrl'],
+            array_key_exists('mediaType', $data) ? (inputString($data, 'mediaType', 30) ?? $existing['mediaType']) : $existing['mediaType'],
+            array_key_exists('thumbnailUrl', $data) ? inputString($data, 'thumbnailUrl', 700) : $existing['thumbnailUrl'],
+            array_key_exists('embedUrl', $data) ? inputString($data, 'embedUrl', 700) : $existing['embedUrl'],
+            array_key_exists('postUrl', $data) ? inputString($data, 'postUrl', 700) : $existing['postUrl'],
+            array_key_exists('category', $data) ? inputString($data, 'category', 120) : $existing['category'],
+            array_key_exists('tags', $data) ? inputString($data, 'tags', 500) : $existing['tags'],
+            array_key_exists('attribution', $data) ? inputString($data, 'attribution', 255) : $existing['attribution'],
+            array_key_exists('schoolName', $data) ? inputString($data, 'schoolName', 255) : $existing['schoolName'],
+            $publishedAt,
+            $websiteStatus,
+            $websiteSection,
+            array_key_exists('isFeatured', $data) ? (!empty($data['isFeatured']) ? 1 : 0) : (int) $existing['isFeatured'],
+            array_key_exists('displayOrder', $data) ? (int) $data['displayOrder'] : (int) $existing['displayOrder'],
+            $isApprovedNow ? ($existing['approvedBy'] ?: $user['id']) : null,
+            $isApprovedNow ? ($existing['approvedAt'] ?: date('Y-m-d H:i:s')) : null,
+            $user['id'],
+            $postId,
+        ]);
+
+        $fetch = database()->prepare('SELECT sp.*, COALESCE(sa.accountName, sp.authorName) AS accountName, u.name AS approverName FROM social_posts sp LEFT JOIN social_accounts sa ON sp.accountId = sa.id LEFT JOIN users u ON sp.approvedBy = u.id WHERE sp.id = ?');
+        $fetch->execute([$postId]);
+        respond($fetch->fetch());
+    }
+
+    if (preg_match('#^/admin/social/posts/(\d+)$#', $route, $matches) && $method === 'DELETE') {
+        requireSameOrigin();
+        $user = currentUser();
+        $postId = (int) $matches[1];
+        $stmt = database()->prepare('DELETE FROM social_posts WHERE id = ?');
+        $stmt->execute([$postId]);
+        database()->prepare('INSERT INTO admin_activity_logs (adminId, action, entityType, entityId, details) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$user['id'], 'social_delete', 'social_post', $postId, 'Deleted imported social/archive record #' . $postId]);
+        respond(['success' => true]);
     }
 
     if (preg_match('#^/admin/social/posts/(\d+)/(approve|reject|publish|archive)$#', $route, $matches) && $method === 'POST') {
@@ -2359,25 +5147,27 @@ function routeRequest(): void
         } elseif ($action === 'publish') {
             $data = jsonBody();
             $section = inputString($data, 'section', 50, true);
-            if (!in_array($section, ['gallery', 'news', 'videos', 'homepage'], true)) {
+            if (!in_array($section, ['gallery', 'news', 'videos', 'homepage', 'impact', 'schools'], true)) {
                 throw new ApiError(400, 'Invalid website section.');
             }
             $newStatus = 'published';
-            $statement = database()->prepare('UPDATE social_posts SET websiteStatus = ?, websiteSection = ?, updatedBy = ? WHERE id = ?');
-            $statement->execute([$newStatus, $section, $user['id'], $postId]);
+            $statement = database()->prepare('UPDATE social_posts SET websiteStatus = ?, websiteSection = ?, approvedBy = COALESCE(approvedBy, ?), approvedAt = COALESCE(approvedAt, NOW()), updatedBy = ? WHERE id = ?');
+            $statement->execute([$newStatus, $section, $user['id'], $user['id'], $postId]);
         } else {
             throw new ApiError(400, 'Invalid action.');
         }
 
         if ($action !== 'publish') {
-            $statement = database()->prepare('UPDATE social_posts SET websiteStatus = ?, updatedBy = ? WHERE id = ?');
-            $statement->execute([$newStatus, $user['id'], $postId]);
+            $approvedBy = $newStatus === 'approved' ? ($post['approvedBy'] ?: $user['id']) : $post['approvedBy'];
+            $approvedAt = $newStatus === 'approved' ? ($post['approvedAt'] ?: date('Y-m-d H:i:s')) : $post['approvedAt'];
+            $statement = database()->prepare('UPDATE social_posts SET websiteStatus = ?, approvedBy = ?, approvedAt = ?, updatedBy = ? WHERE id = ?');
+            $statement->execute([$newStatus, $approvedBy, $approvedAt, $user['id'], $postId]);
         }
 
-        $fetch = database()->prepare('SELECT * FROM social_posts WHERE id = ?');
+        $fetch = database()->prepare('SELECT sp.*, COALESCE(sa.accountName, sp.authorName) AS accountName, u.name AS approverName FROM social_posts sp LEFT JOIN social_accounts sa ON sp.accountId = sa.id LEFT JOIN users u ON sp.approvedBy = u.id WHERE sp.id = ?');
         $fetch->execute([$postId]);
         if ($newStatus === 'approved' || $newStatus === 'published') {
-            notifyAdmins('social_post_' . $newStatus, 'Social post ' . $newStatus, 'A social media post was ' . $newStatus . ' for website publishing.', '/admin/social/posts');
+            notifyAdmins('social_post_' . $newStatus, 'Social post ' . $newStatus, 'A social media post was ' . $newStatus . ' for website publishing.', '/admin#social');
         }
         respond($fetch->fetch());
     }
@@ -2777,17 +5567,132 @@ function syncSocialAccount(array $account): array {
             break;
 
         case 'youtube':
+            $channelId = trim((string) ($account['accountId'] ?? ''));
+            if (!preg_match('/^UC[a-zA-Z0-9_-]{18,}$/', $channelId)) {
+                throw new ApiError(400, 'YouTube sync requires a valid YouTube Channel ID starting with UC (e.g. UClCmCc9jSmFdkmw52hXUpSg).');
+            }
             $apiKey = config()['social_youtube_api_key'] ?? '';
-            if (!$apiKey) throw new ApiError(503, 'YouTube API key not configured.');
-            // For YouTube, we need a channel ID. Without OAuth we can't get the user's channel.
-            // This is a documented limitation: YouTube public channel feeds require the channel ID.
-            throw new ApiError(503, 'YouTube sync requires a connected channel ID via the admin UI. Please add the account with your channel ID manually, or configure OAuth.');
+            $itemsToUpsert = [];
+
+            if ($apiKey !== '') {
+                $searchUrl = 'https://www.googleapis.com/youtube/v3/search?' . http_build_query([
+                    'part' => 'snippet',
+                    'channelId' => $channelId,
+                    'order' => 'date',
+                    'type' => 'video',
+                    'maxResults' => 15,
+                    'key' => $apiKey,
+                ]);
+                $resp = @file_get_contents($searchUrl);
+                if ($resp !== false) {
+                    $ytData = json_decode($resp, true);
+                    foreach ($ytData['items'] ?? [] as $item) {
+                        $vid = $item['id']['videoId'] ?? '';
+                        if ($vid === '') continue;
+                        $snippet = $item['snippet'] ?? [];
+                        $itemsToUpsert[] = [
+                            'videoId' => $vid,
+                            'title' => $snippet['title'] ?? 'PTRP Video',
+                            'description' => $snippet['description'] ?? '',
+                            'publishedAt' => !empty($snippet['publishedAt']) ? date('Y-m-d H:i:s', strtotime($snippet['publishedAt'])) : date('Y-m-d H:i:s'),
+                            'thumbnailUrl' => $snippet['thumbnails']['high']['url'] ?? ('https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg'),
+                            'authorName' => $snippet['channelTitle'] ?? $account['accountName'],
+                        ];
+                    }
+                }
+            }
+
+            if (empty($itemsToUpsert)) {
+                // Official public YouTube Atom feed fallback
+                $rssContext = stream_context_create([
+                    'http' => [
+                        'timeout' => 12,
+                        'header' => "User-Agent: Mozilla/5.0 PTRP-Sync/1.0\r\n",
+                    ],
+                ]);
+                $rssXml = @file_get_contents('https://www.youtube.com/feeds/videos.xml?channel_id=' . urlencode($channelId), false, $rssContext);
+                if ($rssXml === false) {
+                    throw new ApiError(502, 'Unable to reach YouTube public Atom feed or YouTube Data API for channel ' . $channelId . '.');
+                }
+                $xml = @simplexml_load_string($rssXml);
+                if ($xml === false) {
+                    throw new ApiError(502, 'YouTube returned malformed feed XML.');
+                }
+                $xml->registerXPathNamespace('atom', 'http://www.w3.org/2005/Atom');
+                $xml->registerXPathNamespace('yt', 'http://www.youtube.com/xml/schemas/2015');
+                $xml->registerXPathNamespace('media', 'http://search.yahoo.com/mrss/');
+                foreach ($xml->xpath('//atom:entry') ?: [] as $entry) {
+                    $ytNodes = $entry->xpath('yt:videoId');
+                    $vid = $ytNodes && isset($ytNodes[0]) ? trim((string) $ytNodes[0]) : '';
+                    if ($vid === '') continue;
+                    $titleNodes = $entry->xpath('atom:title');
+                    $pubNodes = $entry->xpath('atom:published');
+                    $descNodes = $entry->xpath('media:group/media:description');
+                    $thumbNodes = $entry->xpath('media:group/media:thumbnail');
+                    $titleText = $titleNodes && isset($titleNodes[0]) ? (string) $titleNodes[0] : 'PTRP Video';
+                    $pubText = $pubNodes && isset($pubNodes[0]) ? (string) $pubNodes[0] : '';
+                    $descText = $descNodes && isset($descNodes[0]) ? (string) $descNodes[0] : '';
+                    $thumbAttr = $thumbNodes && isset($thumbNodes[0]) ? (string) $thumbNodes[0]['url'] : ('https://i.ytimg.com/vi/' . $vid . '/hqdefault.jpg');
+                    $itemsToUpsert[] = [
+                        'videoId' => $vid,
+                        'title' => $titleText,
+                        'description' => $descText,
+                        'publishedAt' => $pubText !== '' ? date('Y-m-d H:i:s', strtotime($pubText)) : date('Y-m-d H:i:s'),
+                        'thumbnailUrl' => $thumbAttr,
+                        'authorName' => $account['accountName'],
+                    ];
+                }
+            }
+
+            $fetched = count($itemsToUpsert);
+            foreach ($itemsToUpsert as $item) {
+                $vid = $item['videoId'];
+                $watchUrl = 'https://www.youtube.com/watch?v=' . $vid;
+                $embedUrl = 'https://www.youtube.com/embed/' . $vid . '?rel=0';
+                $exists = database()->prepare('SELECT id FROM social_posts WHERE platform = ? AND platformPostId = ? LIMIT 1');
+                $exists->execute(['youtube', $vid]);
+                $row = $exists->fetch();
+                if ($row) {
+                    database()->prepare(
+                        'UPDATE social_posts SET title = ?, message = ?, thumbnailUrl = ?, mediaUrl = ?, embedUrl = ?, postUrl = ?, publishedAt = ?, updatedAt = NOW() WHERE id = ?'
+                    )->execute([
+                        $item['title'],
+                        $item['description'],
+                        $item['thumbnailUrl'],
+                        $item['thumbnailUrl'],
+                        $embedUrl,
+                        $watchUrl,
+                        $item['publishedAt'],
+                        $row['id'],
+                    ]);
+                    $updated++;
+                } else {
+                    database()->prepare(
+                        'INSERT INTO social_posts (accountId, platform, platformPostId, authorName, title, message, mediaUrl, mediaType, thumbnailUrl, embedUrl, postUrl, category, attribution, publishedAt, websiteStatus, websiteSection)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, \'video\', ?, ?, ?, \'Events and Celebrations\', ?, ?, \'pending\', \'videos\')'
+                    )->execute([
+                        $account['id'],
+                        'youtube',
+                        $vid,
+                        $item['authorName'],
+                        $item['title'],
+                        $item['description'],
+                        $item['thumbnailUrl'],
+                        $item['thumbnailUrl'],
+                        $embedUrl,
+                        $watchUrl,
+                        'YouTube: ' . $item['authorName'],
+                        $item['publishedAt'],
+                    ]);
+                    $imported++;
+                }
+            }
             break;
 
         case 'tiktok':
             // TikTok for Business API requires app approval for most endpoints.
             // Public video fetch is limited without approved app.
-            throw new ApiError(503, 'TikTok automatic sync requires an approved TikTok for Business application. Please add the account manually or contact support.');
+            throw new ApiError(503, 'TikTok automatic sync requires an approved TikTok for Business application. Use "Import from Approved URL" above to add verified TikTok links manually.');
             break;
 
         default:
@@ -2795,4 +5700,145 @@ function syncSocialAccount(array $account): array {
     }
 
     return ['status' => 'success', 'fetched' => $fetched, 'imported' => $imported, 'updated' => $updated];
+}
+
+function extractYouTubeVideoIdFromUrl(string $url): ?string {
+    if (preg_match('~(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/)|youtu\.be/)([a-zA-Z0-9_-]{11})~i', $url, $m)) {
+        return $m[1];
+    }
+    return null;
+}
+
+function detectSocialPlatformFromUrl(string $url): string {
+    $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+    if (str_contains($host, 'youtube.com') || str_contains($host, 'youtu.be')) return 'youtube';
+    if (str_contains($host, 'facebook.com') || str_contains($host, 'fb.watch') || str_contains($host, 'fb.com')) return 'facebook';
+    if (str_contains($host, 'instagram.com')) return 'instagram';
+    if (str_contains($host, 'tiktok.com')) return 'tiktok';
+    if (str_contains($host, 'x.com') || str_contains($host, 'twitter.com')) return 'x';
+    return 'website';
+}
+
+function isSafeExternalPublicUrl(string $url): bool {
+    $parts = parse_url($url);
+    if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || empty($parts['host'])) {
+        return false;
+    }
+    $host = strtolower((string) $parts['host']);
+    if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return false;
+    }
+    $ips = @gethostbynamel($host);
+    if (!$ips) {
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    }
+    foreach ($ips as $ip) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function inspectPublicSocialOrWebUrl(string $url): array {
+    if (!isSafeExternalPublicUrl($url)) {
+        throw new ApiError(400, 'URL must use HTTPS and point to a public external domain.');
+    }
+
+    $platform = detectSocialPlatformFromUrl($url);
+    $ytId = extractYouTubeVideoIdFromUrl($url);
+    $platformPostId = $ytId ?: substr(sha1(strtolower(trim($url))), 0, 32);
+
+    $dupStmt = database()->prepare('SELECT id, title, websiteStatus FROM social_posts WHERE (platform = ? AND platformPostId = ?) OR postUrl = ? LIMIT 1');
+    $dupStmt->execute([$platform, $platformPostId, $url]);
+    $duplicate = $dupStmt->fetch();
+
+    $result = [
+        'postUrl' => $url,
+        'platform' => $platform,
+        'platformPostId' => $platformPostId,
+        'title' => '',
+        'message' => '',
+        'authorName' => '',
+        'attribution' => '',
+        'mediaUrl' => '',
+        'thumbnailUrl' => '',
+        'embedUrl' => '',
+        'mediaType' => $platform === 'youtube' ? 'video' : 'image',
+        'publishedAt' => '',
+        'websiteSection' => $platform === 'youtube' ? 'videos' : ($platform === 'website' ? 'news' : 'homepage'),
+        'accessible' => false,
+        'notice' => null,
+        'duplicateExists' => (bool) $duplicate,
+        'duplicateId' => $duplicate['id'] ?? null,
+    ];
+
+    $ctx = stream_context_create([
+        'http' => [
+            'timeout' => 8,
+            'max_redirects' => 3,
+            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0\r\nAccept: text/html,application/json\r\n",
+        ],
+    ]);
+
+    if ($ytId) {
+        $oembedRaw = @file_get_contents('https://www.youtube.com/oembed?url=' . urlencode('https://www.youtube.com/watch?v=' . $ytId) . '&format=json', false, $ctx);
+        $result['embedUrl'] = 'https://www.youtube.com/embed/' . $ytId . '?rel=0';
+        $result['thumbnailUrl'] = 'https://i.ytimg.com/vi/' . $ytId . '/hqdefault.jpg';
+        $result['mediaUrl'] = $result['thumbnailUrl'];
+        $result['mediaType'] = 'video';
+        if ($oembedRaw !== false) {
+            $oembed = json_decode($oembedRaw, true);
+            $result['accessible'] = true;
+            $result['title'] = (string) ($oembed['title'] ?? '');
+            $result['authorName'] = trim((string) ($oembed['author_name'] ?? 'YouTube'));
+            $result['attribution'] = 'YouTube · ' . ($result['authorName'] ?: 'PTR Alumni Network');
+            if (!empty($oembed['thumbnail_url'])) {
+                $result['thumbnailUrl'] = $oembed['thumbnail_url'];
+                $result['mediaUrl'] = $oembed['thumbnail_url'];
+            }
+        } else {
+            $result['notice'] = 'YouTube oEmbed could not be reached automatically; fill in the title and date manually before importing.';
+        }
+        return $result;
+    }
+
+    if (in_array($platform, ['facebook', 'instagram', 'tiktok', 'x'], true)) {
+        $result['notice'] = ucfirst($platform) . ' restricts unauthenticated scraping. Please enter the verified title, caption, date, and approved image reference below.';
+        $result['attribution'] = ucfirst($platform) . ' · PTR Alumni Network';
+        return $result;
+    }
+
+    $html = @file_get_contents($url, false, $ctx);
+    if ($html === false) {
+        $result['notice'] = 'The destination page blocked automated inspection or timed out. Fill in the verified details manually.';
+        return $result;
+    }
+
+    $result['accessible'] = true;
+    $readMeta = static function (string $name) use ($html): string {
+        if (preg_match('/<meta[^>]+(?:property|name)=["\']' . preg_quote($name, '/') . '["\'][^>]+content=["\']([^"\']*)["\']/i', $html, $m)) {
+            return html_entity_decode(trim($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        return '';
+    };
+    $title = $readMeta('og:title');
+    if ($title === '' && preg_match('/<title[^>]*>(.*?)<\/title>/is', $html, $tm)) {
+        $title = html_entity_decode(trim(preg_replace('/\s+/', ' ', $tm[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+    $result['title'] = $title;
+    $result['message'] = $readMeta('og:description') ?: $readMeta('description');
+    $ogImg = $readMeta('og:image');
+    if ($ogImg !== '') {
+        $result['thumbnailUrl'] = $ogImg;
+        $result['mediaUrl'] = $ogImg;
+    }
+    $pub = $readMeta('article:published_time');
+    if ($pub !== '' && ($ts = strtotime($pub)) !== false) {
+        $result['publishedAt'] = date('Y-m-d', $ts);
+    }
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $result['authorName'] = $readMeta('og:site_name') ?: $host;
+    $result['attribution'] = 'Source: ' . $result['authorName'];
+    return $result;
 }

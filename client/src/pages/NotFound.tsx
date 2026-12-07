@@ -1,25 +1,18 @@
-import { ArrowLeft, AlertCircle } from "lucide-react";
-import { Link, useLocation } from "wouter";
-import { copy, type Language } from "@/data/ptrp";
-import { BrandMark } from "@/components/ptrp/BrandMark";
+import { AlertCircle, ArrowLeft, ArrowUpRight } from "lucide-react";
+import { Link } from "wouter";
+import { type Language } from "@/data/ptrp";
+import { GlassPanel } from "@/components/ptrp/DesignSystem";
 import { useEffect } from "react";
 
-// Hosting answers this path with HTTP 404 while still serving the app.
 const NOT_FOUND_PATH = "/404";
 
-// Render for unknown routes and for items the server confirmed missing (e.g. `/page/:id`).
-// The redirect is irreversible: never render while loading, on other errors, or before auth resolves.
-export default function NotFound({ language }: { language: Language }) {
-  const t = copy[language];
-  const [, setLocation] = useLocation();
-
+export default function NotFound({ language: _language }: { language: Language }) {
   useEffect(() => {
     const robots = document.createElement("meta");
     robots.name = "robots";
     robots.content = "noindex";
     document.head.appendChild(robots);
 
-    // Full-page navigation: a client-side route change sends no request, so no 404 status.
     if (window.location.pathname.replace(/\/$/, "") !== NOT_FOUND_PATH) {
       window.location.replace(NOT_FOUND_PATH);
     }
@@ -27,82 +20,54 @@ export default function NotFound({ language }: { language: Language }) {
     return () => robots.remove();
   }, []);
 
-  const handleGoHome = () => {
-    setLocation("/");
-  };
-
   return (
-    <main className="min-h-screen bg-white">
-      {/* Header */}
-      <header className="border-b border-[#e2eef0] bg-white sticky top-0 z-40">
-        <div className="mx-auto max-w-[1400px] px-5 md:px-8 h-[78px] flex items-center justify-between">
-          <BrandMark />
-          <Link href="/" className="button-primary text-sm px-4 py-2">
-            ← Back to site
-          </Link>
-        </div>
-      </header>
-
-      {/* 404 Content */}
-      <div className="mx-auto max-w-[1400px] px-5 md:px-8 lg:px-12 py-20 md:py-28 lg:py-32">
-        <div className="grid gap-12 lg:grid-cols-[1fr_1fr] items-center">
-          
-          {/* Left: Illustration & Message */}
-          <div className="space-y-8">
-            <div className="relative">
-              <AlertCircle className="size-24 text-[#e0f2fe]" />
-              <div className="absolute inset-0 bg-[#0098d9]/10 rounded-full animate-pulse" />
-            </div>
-            <h1 className="text-[3rem] md:text-[4rem] font-extrabold leading-[1.05] tracking-[-0.02em] text-[#111] mb-6">
+    <main className="bg-[#f5f9fc] py-20 md:py-28">
+      <div className="mx-auto max-w-[1200px] px-5 md:px-8">
+        <div className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-center">
+          <div>
+            <span className="glass-pill-light">
+              <AlertCircle className="size-3.5 text-[#0284c7]" /> Error 404
+            </span>
+            <p className="font-display tabular-nums mt-5 text-6xl font-extrabold tracking-tight text-[#0b2347] sm:text-7xl">
               404
-            </h1>
-            <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-[#111] mb-4">Page Not Found</h2>
-            <p className="text-[#4b5563] text-lg leading-[1.8] max-w-lg">
-              Sorry, the page you are looking for doesn't exist. It may have been moved or deleted.
             </p>
-          </div>
-
-          {/* Right: Action Card */}
-          <div className="bg-[#f8fafc] rounded-xl p-8 border border-[#e2eef0] shadow-sm">
-            <BrandMark compact />
-            <div className="mt-6 space-y-6">
-              <div className="border-l-4 border-[#0098d9] pl-5 py-4 bg-white rounded-r-lg">
-                <p className="eyebrow text-[#0098d9] mb-2">Explore PTR Alumni Network</p>
-                <p className="text-[#4b5563] text-sm leading-[1.7]">
-                  Discover the Primary Teacher Residency Program, meet our network of resident teachers,
-                  and explore model schools across Rwanda.
-                </p>
-              </div>
-              <Link
-                href="/"
-                className="button-primary w-full py-3 flex items-center justify-center gap-2"
-              >
-                <ArrowLeft className="size-4" /> Return to homepage
+            <h1 className="font-display mt-3 text-3xl font-extrabold text-[#0b2347]">Page Not Found</h1>
+            <p className="mt-4 max-w-lg text-base leading-relaxed text-[#475b70]">
+              The page you requested does not exist or may have moved. Use the links beside to return to verified PTR Alumni Network sections.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href="/" className="button-primary">
+                <ArrowLeft className="size-4" /> Return to Homepage
+              </Link>
+              <Link href="/contact" className="button-secondary">
+                Contact the Network
               </Link>
             </div>
-
-            <div className="mt-8 pt-8 border-t border-[#e2eef0]">
-              <p className="eyebrow text-[#0098d9] mb-4">Quick Links</p>
-              <div className="space-y-3">
-                {[
-                  { label: "About PTR Alumni Network", href: "/about" },
-                  { label: "Our Network", href: "/network" },
-                  { label: "Activities", href: "/activities" },
-                  { label: "Best Practices", href: "/practices" },
-                  { label: "Impact", href: "/impact" },
-                  { label: "Contact", href: "/contact" },
-                ].map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className="text-sm font-bold text-[#0098d9] hover:underline transition-colors"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
           </div>
+
+          <GlassPanel tone="light" className="p-7 sm:p-9">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">Quick Destinations</p>
+            <h2 className="font-display mt-2 text-xl font-extrabold text-[#0b2347]">Explore PTR Alumni Network</h2>
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+              {[
+                { label: "About the Programme", href: "/about" },
+                { label: "Model Schools Map", href: "/network" },
+                { label: "Programme Impact", href: "/impact" },
+                { label: "News & Activities", href: "/news" },
+                { label: "Teaching Resources", href: "/resources" },
+                { label: "Alumni Directory", href: "/alumni" },
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-xs font-bold text-[#0b2347] transition hover:border-[#0098d9] hover:text-[#0284c7]"
+                >
+                  <span>{item.label}</span>
+                  <ArrowUpRight className="size-3.5 text-[#0284c7]" />
+                </Link>
+              ))}
+            </div>
+          </GlassPanel>
         </div>
       </div>
     </main>

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `passwordHash` varchar(255) DEFAULT NULL,
   `name` text DEFAULT NULL,
   `username` varchar(100) DEFAULT NULL,
-  `role` enum('user','editor','admin') NOT NULL DEFAULT 'user',
+  `role` enum('user','editor','admin','super_admin') NOT NULL DEFAULT 'user',
   `resetToken` varchar(128) DEFAULT NULL,
   `resetTokenExpires` datetime DEFAULT NULL,
   `openId` varchar(64) DEFAULT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `users` (
 -- bootstrap script compatible with MySQL 8, which does not support
 -- ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
 ALTER TABLE `users` MODIFY COLUMN `openId` varchar(64) NULL;
-ALTER TABLE `users` MODIFY COLUMN `role` enum('user','editor','admin') NOT NULL DEFAULT 'user';
+ALTER TABLE `users` MODIFY COLUMN `role` enum('user','editor','admin','super_admin') NOT NULL DEFAULT 'user';
 
 CREATE TABLE IF NOT EXISTS `siteContent` (
   `id` int NOT NULL AUTO_INCREMENT,

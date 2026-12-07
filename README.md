@@ -1039,4 +1039,3 @@ React, TypeScript, Vite, Tailwind CSS, wouter, framer-motion, TanStack Query, PH
 ## License
 
 MIT. See the `license` field in `package.json`.
-0'\

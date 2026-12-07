@@ -108,9 +108,7 @@ export function PageHero({
 
   const resolvedCredit = activeSlide?.caption ? `Photo: ${activeSlide.caption}` : imageCredit;
   const heroCards = PAGE_HERO_CARDS[bannerSlug] ?? PAGE_HERO_CARDS.about;
-  const scrimAlpha = Math.max(0.28, Math.min(0.68, appearance.overlayOpacity * 0.72)).toFixed(2);
-  const scrimAlphaMid = Math.max(0.12, Math.min(0.4, appearance.overlayOpacity * 0.34)).toFixed(2);
-  const heroScrim = `linear-gradient(90deg, rgba(15,23,42,${scrimAlpha}) 0%, rgba(15,23,42,${scrimAlphaMid}) 55%, rgba(15,23,42,0.12) 100%)`;
+  const heroScrim = "linear-gradient(to top, rgba(11,23,42,0.74) 0%, rgba(11,23,42,0.18) 36%, rgba(11,23,42,0) 68%)";
 
   const goPrev = () => setSlideIndex((cur) => (cur - 1 + slides.length) % slides.length);
   const goNext = () => setSlideIndex((cur) => (cur + 1) % slides.length);
@@ -140,7 +138,7 @@ export function PageHero({
   return (
     <div className="bg-white">
       <section
-        className={`page-banner relative isolate flex min-h-[410px] items-center overflow-hidden bg-[#111827] text-white sm:min-h-[465px] lg:min-h-[510px] ${
+        className={`page-banner relative isolate flex min-h-[380px] items-end overflow-hidden bg-[#111827] text-white sm:min-h-[450px] lg:min-h-[520px] ${
           showImage ? "page-banner-photo" : ""
         }`}
         onMouseEnter={() => setPaused(true)}
@@ -188,87 +186,82 @@ export function PageHero({
           </div>
         )}
 
-        {/* Light Photographic Readability Scrim (Preserves Bright Subject Clarity) */}
+        {/* Minimal Bottom-Edge Gradient (Keeps Entire Photograph Completely Clear) */}
         <div className="pointer-events-none absolute inset-0 -z-10" style={{ background: heroScrim }} aria-hidden="true" />
 
-        {/* Subtle Top-Right Slideshow Controls */}
-        {showImage && (slides.length > 1 || resolvedCredit) && (
-          <div className="absolute right-4 top-4 z-20 flex flex-wrap items-center gap-2 sm:right-8 sm:top-5">
-            {resolvedCredit && (
-              <span className="hidden rounded-full bg-black/45 px-3 py-1 text-[0.62rem] font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm md:inline-flex">
-                {resolvedCredit}
-              </span>
-            )}
-            {slides.length > 1 && (
-              <div className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 backdrop-blur-sm">
+        {/* Minimal Bottom-Right Slideshow Dots */}
+        {showImage && slides.length > 1 && (
+          <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1.5 rounded-full bg-black/40 px-2.5 py-1 backdrop-blur-sm sm:bottom-7 sm:right-8">
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label="Previous slide"
+              className="flex size-6 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <div className="flex items-center gap-1" role="tablist" aria-label="Hero slide selection">
+              {slides.map((s, idx) => (
                 <button
+                  key={`${s.src}-${idx}`}
                   type="button"
-                  onClick={goPrev}
-                  aria-label="Previous slide"
-                  className="flex size-6 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
-                >
-                  <ChevronLeft className="size-3.5" />
-                </button>
-                <div className="flex items-center gap-1" role="tablist" aria-label="Hero slide selection">
-                  {slides.map((s, idx) => (
-                    <button
-                      key={`${s.src}-${idx}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={idx === slideIndex}
-                      aria-label={`Slide ${idx + 1}: ${s.title || s.alt}`}
-                      onClick={() => setSlideIndex(idx)}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === slideIndex ? "w-4 bg-[#38bdf8]" : "w-1.5 bg-white/60 hover:bg-white"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={goNext}
-                  aria-label="Next slide"
-                  className="flex size-6 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
-                >
-                  <ChevronRight className="size-3.5" />
-                </button>
-              </div>
-            )}
+                  role="tab"
+                  aria-selected={idx === slideIndex}
+                  aria-label={`Slide ${idx + 1}: ${s.title || s.alt}`}
+                  onClick={() => setSlideIndex(idx)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === slideIndex ? "w-4 bg-[#38bdf8]" : "w-1.5 bg-white/60 hover:bg-white"
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label="Next slide"
+              className="flex size-6 items-center justify-center rounded-full text-white/90 transition hover:bg-white/20"
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
           </div>
         )}
 
-        {/* Left-Aligned Unboxed White Title & Subtitle */}
-        <div className="relative z-10 mx-auto w-full max-w-[1280px] px-5 pb-32 pt-14 sm:pb-36 sm:pt-16 md:px-8 lg:px-10">
+        {/* Clean Page Title Only at Bottom-Left (No Words Covering the Photograph) */}
+        <div className="relative z-10 mx-auto w-full max-w-[1280px] px-5 pb-6 pt-16 sm:pb-8 md:px-8 lg:px-10">
           <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduceMotion ? 0 : 0.4, ease: [0.22, 1, 0.36, 1] }}
             className="max-w-3xl"
           >
-            <div className="flex flex-wrap items-center gap-2.5 text-[0.7rem] font-extrabold uppercase tracking-[0.16em] text-[#7dd3fc] [text-shadow:0_1px_8px_rgba(0,0,0,0.65)]">
-              <Icon className="size-3.5" />
-              <span>{banner?.eyebrow || eyebrow}</span>
-              {meta && <span className="text-white/80">· {meta}</span>}
-            </div>
-
-            <div className="mt-2.5">
-              <RotatingBannerHeading
-                headings={headings}
-                className={`${editorial ? "font-display" : "font-display"} text-3xl font-extrabold leading-[1.08] tracking-[-0.02em] text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.55)] sm:text-5xl lg:text-[3.35rem]`}
-              />
-            </div>
-
-            <p className="mt-3.5 max-w-2xl text-base font-normal leading-relaxed text-white/95 [text-shadow:0_1px_12px_rgba(0,0,0,0.6)] sm:text-lg">
-              {banner?.description || description}
-            </p>
-
-            {children && <div className="mt-6 flex flex-wrap items-center gap-3">{children}</div>}
+            <RotatingBannerHeading
+              headings={headings}
+              className="font-display text-2xl font-extrabold leading-[1.1] tracking-[-0.02em] text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.65)] sm:text-4xl lg:text-[2.75rem]"
+            />
           </motion.div>
         </div>
       </section>
 
-      {/* MINEDUC-Style Signature 3 Crisp White Cards Grid */}
-      <div className="relative z-20 mx-auto -mt-20 max-w-[1280px] px-5 pb-12 sm:-mt-24 md:px-8 lg:px-10">
+      {/* Page Subtitle, Context & Actions Placed Cleanly Below the Hero Image */}
+      <div className="border-b border-slate-200/80 bg-[#f8fbfe]">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-5 px-5 py-7 md:px-8 lg:px-10">
+          <div className="max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-[0.7rem] font-extrabold uppercase tracking-[0.14em] text-[#0284c7]">
+              <Icon className="size-3.5" />
+              <span>{banner?.eyebrow || eyebrow}</span>
+              {meta && <span className="text-slate-500">· {meta}</span>}
+              {resolvedCredit && <span className="text-slate-400">· {resolvedCredit}</span>}
+            </div>
+            <p className="mt-2 text-base leading-relaxed text-[#334155]">
+              {banner?.description || description}
+            </p>
+          </div>
+          {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+        </div>
+      </div>
+
+      {/* Signature 3 Crisp White Cards Grid (Below Photo, Zero Overlap) */}
+      <div className="relative z-20 mx-auto max-w-[1280px] px-5 pb-12 pt-8 md:px-8 lg:px-10">
         <div className="grid gap-6 md:grid-cols-3">
           {heroCards.slice(0, 3).map((card) => (
             <article

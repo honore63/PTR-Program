@@ -182,9 +182,7 @@ export default function Home({ language }: HomeProps) {
   }, [managedBanner]);
 
   const activeSlide = slides[slide % Math.max(1, slides.length)] ?? slides[0];
-  const scrimAlpha = Math.max(0.28, Math.min(0.68, appearance.overlayOpacity * 0.72)).toFixed(2);
-  const scrimAlphaMid = Math.max(0.12, Math.min(0.4, appearance.overlayOpacity * 0.34)).toFixed(2);
-  const heroScrim = `linear-gradient(90deg, rgba(15,23,42,${scrimAlpha}) 0%, rgba(15,23,42,${scrimAlphaMid}) 55%, rgba(15,23,42,0.12) 100%)`;
+  const heroScrim = "linear-gradient(to top, rgba(11,23,42,0.74) 0%, rgba(11,23,42,0.18) 36%, rgba(11,23,42,0) 68%)";
 
   const bannerHeadings = useMemo(
     () => getBannerHeadings("home", t.hero.title, managedBanner?.title),
@@ -216,7 +214,7 @@ export default function Home({ language }: HomeProps) {
       <div className="bg-white">
         <section
           aria-label="PTR Alumni Network hero"
-          className="relative isolate flex min-h-[430px] items-center overflow-hidden bg-[#111827] text-white sm:min-h-[500px] lg:min-h-[545px]"
+          className="relative isolate flex min-h-[420px] items-end overflow-hidden bg-[#111827] text-white sm:min-h-[500px] lg:min-h-[560px]"
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
           onFocusCapture={() => setPaused(true)}
@@ -287,21 +285,16 @@ export default function Home({ language }: HomeProps) {
             </div>
           )}
 
-          {/* Subtle Left-Weighted Readability Scrim */}
+          {/* Minimal Bottom-Edge Readability Gradient */}
           <div className="pointer-events-none absolute inset-0 -z-10" style={{ background: heroScrim }} aria-hidden="true" />
 
-          {/* Minimal Top-Right Slideshow Controls */}
+          {/* Minimal Bottom-Right Slideshow Dots */}
           {slides.length > 1 && (
-            <div className="absolute right-4 top-4 z-20 flex items-center gap-2 sm:right-8 sm:top-5">
-              {activeSlide?.caption && (
-                <span className="hidden rounded-full bg-black/45 px-3 py-1 text-[0.62rem] font-semibold uppercase tracking-wider text-white/90 backdrop-blur-sm md:inline-flex">
-                  {activeSlide.caption}
-                </span>
-              )}
+            <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1.5 rounded-full bg-black/40 px-2.5 py-1 backdrop-blur-sm sm:bottom-7 sm:right-8">
               <div
                 role="group"
                 aria-label="Homepage banner navigation"
-                className="flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 backdrop-blur-sm"
+                className="flex items-center gap-1.5"
               >
                 <button
                   type="button"
@@ -337,48 +330,52 @@ export default function Home({ language }: HomeProps) {
             </div>
           )}
 
-          {/* Unboxed White Editorial Typography Left */}
-          <div className="relative z-10 mx-auto w-full max-w-[1280px] px-5 pb-32 pt-16 sm:pb-36 sm:pt-20 md:px-8 lg:px-10">
+          {/* Clean Page Title Only at Bottom-Left (No Words Covering the Photograph) */}
+          <div className="relative z-10 mx-auto w-full max-w-[1280px] px-5 pb-6 pt-16 sm:pb-8 md:px-8 lg:px-10">
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
+              transition={{ duration: 0.4 }}
               className="max-w-3xl"
             >
-              <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.18em] text-[#7dd3fc] [text-shadow:0_1px_8px_rgba(0,0,0,0.65)]">
-                {managedBanner?.eyebrow || brand.name}
-              </p>
-
-              <div className="mt-2.5">
-                <RotatingBannerHeading
-                  headings={bannerHeadings}
-                  className="font-display text-4xl font-extrabold leading-[1.06] tracking-[-0.02em] text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.55)] sm:text-5xl lg:text-[3.55rem]"
-                />
-              </div>
-
-              <p className="mt-4 max-w-2xl text-base font-normal leading-relaxed text-white/95 [text-shadow:0_1px_12px_rgba(0,0,0,0.6)] sm:text-xl">
-                {managedBanner?.description || t.hero.body}
-              </p>
-
-              <div className="mt-7 flex flex-wrap items-center gap-3.5">
-                <Link href="/contact" className="button-primary px-6 py-3 text-xs">
-                  {t.hero.primary}
-                  <ArrowUpRight className="size-4" />
-                </Link>
-                <a
-                  href="#story"
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/40 bg-black/30 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-white backdrop-blur-sm transition hover:bg-black/45"
-                >
-                  <PlayCircle className="size-4 text-[#7dd3fc]" />
-                  {t.hero.secondary}
-                </a>
-              </div>
+              <RotatingBannerHeading
+                headings={bannerHeadings}
+                className="font-display text-2xl font-extrabold leading-[1.1] tracking-[-0.02em] text-white [text-shadow:0_2px_16px_rgba(0,0,0,0.65)] sm:text-4xl lg:text-[2.9rem]"
+              />
             </motion.div>
           </div>
         </section>
 
-        {/* MINEDUC Signature 3 Crisp White Overlap Cards */}
-        <div className="relative z-20 mx-auto -mt-20 max-w-[1280px] px-5 pb-14 sm:-mt-24 md:px-8 lg:px-10">
+        {/* Homepage Intro Text & Actions Placed Cleanly Below Hero Photo */}
+        <div className="border-b border-slate-200/80 bg-[#f8fbfe]">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-5 px-5 py-7 md:px-8 lg:px-10">
+            <div className="max-w-3xl">
+              <p className="text-[0.72rem] font-extrabold uppercase tracking-[0.16em] text-[#0284c7]">
+                {managedBanner?.eyebrow || brand.name}
+                {activeSlide?.caption ? ` · ${activeSlide.caption}` : ""}
+              </p>
+              <p className="mt-2 text-base leading-relaxed text-[#334155]">
+                {managedBanner?.description || t.hero.body}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/contact" className="button-primary px-6 py-3 text-xs">
+                {t.hero.primary}
+                <ArrowUpRight className="size-4" />
+              </Link>
+              <a
+                href="#story"
+                className="button-secondary inline-flex items-center gap-2 px-5 py-3 text-xs font-extrabold uppercase tracking-wider"
+              >
+                <PlayCircle className="size-4 text-[#0284c7]" />
+                {t.hero.secondary}
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Crisp White Summary Cards (Below Photo, Zero Overlap) */}
+        <div className="relative z-20 mx-auto max-w-[1280px] px-5 pb-14 pt-8 md:px-8 lg:px-10">
           <div className="grid gap-6 md:grid-cols-3">
             {PAGE_HERO_CARDS.home.map((card) => (
               <article

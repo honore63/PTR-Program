@@ -4,6 +4,7 @@ import {
   Award,
   Building2,
   CalendarClock,
+  FileText,
   GraduationCap,
   HeartHandshake,
   Image as ImageIcon,
@@ -57,7 +58,9 @@ export function AdminDashboardCharts({
     queryKeys.adminDashboardCharts,
     "admin/dashboard-charts",
   );
+  const recentUpdatesQuery = useApiQuery<any[]>(queryKeys.adminRecentUpdates, "admin/recent-updates");
   const data = chartsQuery.data;
+  const recentUpdates = recentUpdatesQuery.data ?? [];
   const kpis = data?.kpis ?? {};
 
   const kpiCards = useMemo(
@@ -348,8 +351,65 @@ export function AdminDashboardCharts({
         </section>
       </div>
 
-      {/* Best Practices + Activity & Recent Registrations */}
+      {/* Cohort & Best Practices Category Charts Row */}
       <div className="grid gap-4 lg:grid-cols-2">
+        <section className="admin-panel p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="eyebrow text-[#0284c7]">Intake Breakdown</p>
+              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Residents by Cohort</h3>
+            </div>
+            <button type="button" onClick={() => onNavigate("cohorts")} className="text-xs font-bold text-[#0284c7] hover:underline">
+              Manage Cohorts
+            </button>
+          </div>
+          <div className="h-[240px] w-full">
+            {(data?.residentsByCohort ?? []).length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data?.residentsByCohort}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#0b2347" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Residents" fill="#0b2347" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="py-16 text-center text-xs text-slate-500">No cohort distribution recorded yet.</p>
+            )}
+          </div>
+        </section>
+
+        <section className="admin-panel p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="eyebrow text-teal-600">Pedagogical Contributions</p>
+              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Best Practices by Category</h3>
+            </div>
+            <button type="button" onClick={() => onNavigate("resident-best-practices")} className="text-xs font-bold text-[#0284c7] hover:underline">
+              Moderate Practices
+            </button>
+          </div>
+          <div className="h-[240px] w-full">
+            {(data?.bestPracticesByCategory ?? []).length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data?.bestPracticesByCategory} layout="vertical" margin={{ left: 10, right: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.08)" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                  <YAxis dataKey="name" type="category" width={130} tick={{ fontSize: 11, fill: "#0b2347" }} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Practices" fill="#6366f1" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="py-16 text-center text-xs text-slate-500">No categorized best practices recorded yet.</p>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Best Practices + Activity & Recent Registrations */}
+      <div className="grid gap-4 lg:grid-cols-3">
         <section className="admin-panel p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
@@ -396,6 +456,47 @@ export function AdminDashboardCharts({
                     }`}
                   >
                     {r.status}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="admin-panel p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="eyebrow text-[#0284c7]">CMS Publishing</p>
+              <h3 className="font-display text-base font-extrabold text-[#0b2347]">Recent Content Updates</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate("content")}
+              className="text-xs font-bold text-[#0284c7] hover:underline"
+            >
+              Pages &amp; Content
+            </button>
+          </div>
+          <div className="space-y-2">
+            {recentUpdates.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">No recent CMS updates recorded yet.</p>
+            ) : (
+              recentUpdates.slice(0, 6).map((item: any, idx: number) => (
+                <div
+                  key={`${item.slug || item.id}-${idx}`}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200/70 bg-white/75 px-3 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <FileText className="mt-0.5 size-3.5 shrink-0 text-[#0284c7]" />
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#0b2347]">{item.title || item.slug}</p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {item.kind || item.type || "Content"} · {item.status || "updated"}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+                    {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : ""}
                   </span>
                 </div>
               ))

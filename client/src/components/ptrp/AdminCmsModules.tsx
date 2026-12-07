@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
+import { AdminPreviewModal, type AdminPreviewPayload } from "@/components/ptrp/AdminPreviewModal";
 import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 
@@ -416,6 +417,7 @@ export function ResourcesManager() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [editing, setEditing] = useState<Partial<ResourceRecord> | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ResourceRecord | null>(null);
+  const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const invalidate = () => {
@@ -537,6 +539,29 @@ export function ResourcesManager() {
                   <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        title="Preview Public Card"
+                        onClick={() =>
+                          setPreviewItem({
+                            kind: "resource",
+                            title: r.title,
+                            subtitle: r.fileLabel || r.fileType,
+                            badge: r.category,
+                            status: r.status,
+                            summary: r.description || undefined,
+                            meta: [
+                              { label: "File Type", value: r.fileType },
+                              { label: "Access Level", value: r.accessLevel === "residents_only" ? "Residents Only" : "Public" },
+                              { label: "Downloads", value: r.downloadCount },
+                              { label: "File URL", value: r.fileUrl },
+                            ],
+                          })
+                        }
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:text-[#0284c7]"
+                      >
+                        <Eye className="size-4" />
+                      </button>
                       <a href={resolveMediaUrl(r.fileUrl) ?? r.fileUrl} target="_blank" rel="noreferrer" title="Open file" className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:text-[#0284c7]">
                         <ExternalLink className="size-4" />
                       </a>
@@ -660,6 +685,7 @@ export function ResourcesManager() {
         </div>
       )}
 
+      <AdminPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Resource"

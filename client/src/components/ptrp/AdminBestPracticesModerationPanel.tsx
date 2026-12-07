@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
+import { AdminPreviewModal, type AdminPreviewPayload } from "@/components/ptrp/AdminPreviewModal";
 import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
 
 type ModerationPractice = {
@@ -83,6 +84,7 @@ export function AdminBestPracticesModerationPanel() {
   const [feedbackModal, setFeedbackModal] = useState<{ id: number; title: string; action: "request_changes" | "reject" } | null>(null);
   const [feedbackText, setFeedbackText] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ModerationPractice | null>(null);
+  const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
 
   const { data: practices = [], isLoading } = useApiQuery<ModerationPractice[]>(
     queryKeys.adminResidentBestPractices,
@@ -234,6 +236,28 @@ export function AdminBestPracticesModerationPanel() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button type="button" onClick={() => setViewing(p)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9]">
                             <Eye className="size-3.5" /> Review
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewItem({
+                                kind: "practice",
+                                title: p.title,
+                                subtitle: [p.teacherName, p.resolvedSchool].filter(Boolean).join(" · "),
+                                badge: p.category,
+                                status: p.status,
+                                summary: p.description,
+                                body: [p.teachingChallenge, p.strategy, p.learningOutcomes].filter(Boolean).join("\n\n"),
+                                meta: [
+                                  { label: "Subject", value: p.subject },
+                                  { label: "Education Level", value: p.educationLevel },
+                                  { label: "Cohort", value: p.cohort },
+                                ],
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9]"
+                          >
+                            Preview
                           </button>
                           {p.status !== "published" && (
                             <button type="button" onClick={() => reviewMut.mutate({ id: p.id, action: "publish" })} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
@@ -388,6 +412,7 @@ export function AdminBestPracticesModerationPanel() {
         </div>
       )}
 
+      <AdminPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Best Practice"

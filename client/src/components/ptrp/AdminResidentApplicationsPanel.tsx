@@ -9,18 +9,24 @@ import {
   Eye,
   FileText,
   History,
+  KeyRound,
   Loader2,
   MessageSquarePlus,
+  Pencil,
   RotateCcw,
   Search,
   ShieldAlert,
   Sparkles,
   Trash2,
   UserCheck,
+  UserPlus,
   X,
   XCircle,
 } from "lucide-react";
 import { apiRequest, queryKeys, resolveMediaUrl, useApiQuery } from "@/lib/api";
+import { AdminPreviewModal, type AdminPreviewPayload } from "@/components/ptrp/AdminPreviewModal";
+import { AccountLinkModal, type LinkableProfileRef } from "@/components/ptrp/AdminPeopleHub";
+import { MediaUploadField } from "@/components/ptrp/MediaUploadField";
 import { ConfirmDialog } from "@/components/ptrp/DesignSystem";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 
@@ -82,6 +88,8 @@ const statusPill = (status: string) => {
 export function AdminResidentApplicationsPanel() {
   const qc = useQueryClient();
   const { data: apps = [], isLoading } = useApiQuery<ResidentApp[]>(queryKeys.adminResidentApplications, "admin/resident-applications");
+  const { data: cohortList = [] } = useApiQuery<any[]>(queryKeys.adminCohorts, "admin/cohorts");
+  const { data: schoolList = [] } = useApiQuery<any[]>(queryKeys.adminSchools, "admin/schools");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [schoolFilter, setSchoolFilter] = useState("all");
@@ -89,6 +97,82 @@ export function AdminResidentApplicationsPanel() {
   const [promptModal, setPromptModal] = useState<{ id: number; name: string; action: "reject" | "request_info" | "suspend" } | null>(null);
   const [promptNote, setPromptNote] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ResidentApp | null>(null);
+  const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
+  const [linkTarget, setLinkTarget] = useState<LinkableProfileRef | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [residentForm, setResidentForm] = useState({
+    id: 0,
+    fullName: "",
+    email: "",
+    phone: "",
+    gender: "",
+    district: "",
+    sector: "",
+    modelSchool: "",
+    hostTtc: "TTC Save",
+    cohort: "Cohort 1 (2023–2024)",
+    participationYear: "2023–2024",
+    teachingExperience: "",
+    qualifications: "",
+    position: "Resident Teacher",
+    subjects: "",
+    bio: "",
+    photoUrl: "",
+    status: "published",
+    isFeatured: false,
+    isAlumni: false,
+  });
+
+  const openResidentForm = (row?: ResidentApp) => {
+    if (row) {
+      setResidentForm({
+        id: row.id,
+        fullName: row.fullName || "",
+        email: row.email || "",
+        phone: row.phone ?? "",
+        gender: row.gender ?? "",
+        district: row.district ?? "",
+        sector: row.sector ?? "",
+        modelSchool: row.modelSchool ?? "",
+        hostTtc: row.hostTtc ?? "TTC Save",
+        cohort: row.cohort ?? "Cohort 1 (2023–2024)",
+        participationYear: row.participationYear ?? "2023–2024",
+        teachingExperience: row.teachingExperience ?? "",
+        qualifications: row.qualifications ?? "",
+        position: row.position ?? "Resident Teacher",
+        subjects: row.subjects ?? "",
+        bio: row.bio ?? "",
+        photoUrl: row.photoUrl ?? "",
+        status: row.status || "approved",
+        isFeatured: Boolean(Number(row.isFeatured)),
+        isAlumni: Boolean(Number(row.isAlumni)),
+      });
+    } else {
+      setResidentForm({
+        id: 0,
+        fullName: "",
+        email: "",
+        phone: "",
+        gender: "",
+        district: "",
+        sector: "",
+        modelSchool: "",
+        hostTtc: "TTC Save",
+        cohort: cohortList[0]?.name || "Cohort 1 (2023–2024)",
+        participationYear: "2023–2024",
+        teachingExperience: "",
+        qualifications: "",
+        position: "Resident Teacher",
+        subjects: "",
+        bio: "",
+        photoUrl: "",
+        status: "published",
+        isFeatured: false,
+        isAlumni: false,
+      });
+    }
+    setEditModalOpen(true);
+  };
 
   const detailQuery = useApiQuery<ResidentApp>(
     queryKeys.adminResidentApplication(selectedId ?? 0),
@@ -100,9 +184,24 @@ export function AdminResidentApplicationsPanel() {
     qc.invalidateQueries({ queryKey: queryKeys.adminResidentApplications });
     qc.invalidateQueries({ queryKey: queryKeys.adminResidentTeachers });
     qc.invalidateQueries({ queryKey: queryKeys.publicResidentTeachers });
+    qc.invalidateQueries({ queryKey: queryKeys.adminDashboardCharts });
     qc.invalidateQueries({ queryKey: queryKeys.adminOverview });
     if (selectedId) qc.invalidateQueries({ queryKey: queryKeys.adminResidentApplication(selectedId) });
   };
+
+  const saveResidentMut = useMutation({
+    mutationFn: (payload: typeof residentForm) =>
+      apiRequest("admin/resident-teachers", {
+        method: "POST",
+        body: { ...payload, id: payload.id || undefined },
+      }),
+    onSuccess: () => {
+      invalidate();
+      setEditModalOpen(false);
+      toast.success(residentForm.id ? "Resident profile updated." : "Resident registered successfully.");
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to save resident profile."),
+  });
 
   const decisionMut = useMutation({
     mutationFn: ({ id, action, note }: { id: number; action: string; note?: string }) =>
@@ -162,9 +261,18 @@ export function AdminResidentApplicationsPanel() {
           </h2>
           <p className="mt-1 text-sm text-slate-600">Verify applicants before granting Residents Portal access, inspect uploaded documents, or manage active resident accounts.</p>
         </div>
-        <a href={`${import.meta.env.BASE_URL}api/admin/resident-applications/export`} className="button-secondary text-xs">
-          <Download className="size-4" /> Export CSV
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openResidentForm()}
+            className="button-primary text-xs"
+          >
+            <UserPlus className="size-4" /> Register Resident
+          </button>
+          <a href={`${import.meta.env.BASE_URL}api/admin/resident-applications/export`} className="button-secondary text-xs">
+            <Download className="size-4" /> Export CSV
+          </a>
+        </div>
       </div>
 
       {/* KPI summary */}
@@ -253,9 +361,62 @@ export function AdminResidentApplicationsPanel() {
                   <td className="px-4 py-3 text-xs text-slate-500">{app.submittedAt ? String(app.submittedAt).slice(0, 10) : "—"}</td>
                   <td className="px-4 py-3">{statusPill(app.status)}</td>
                   <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button type="button" onClick={() => setSelectedId(app.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <button type="button" onClick={() => setSelectedId(app.id)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]">
                         <Eye className="size-3.5" /> Inspect
+                      </button>
+                      <button
+                        type="button"
+                        title="Preview Public Card"
+                        onClick={() =>
+                          setPreviewItem({
+                            kind: "profile",
+                            title: app.fullName,
+                            subtitle: [app.position || "Resident Teacher", app.modelSchool].filter(Boolean).join(" · "),
+                            badge: app.cohort || "PTRP Resident",
+                            status: app.status,
+                            imageUrl: app.photoUrl || undefined,
+                            summary: app.bio || undefined,
+                            email: app.email,
+                            phone: app.phone || undefined,
+                            location: [app.district, app.sector].filter(Boolean).join(", "),
+                            meta: [
+                              { label: "Host TTC", value: app.hostTtc },
+                              { label: "Subjects", value: app.subjects },
+                              { label: "Best Practice", value: app.bestPractice },
+                            ],
+                          })
+                        }
+                        className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        type="button"
+                        title="Edit Resident Profile"
+                        onClick={() => openResidentForm(app)}
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Manage Portal Login Access"
+                        onClick={() =>
+                          setLinkTarget({
+                            entityType: "resident_teachers",
+                            entityId: app.id,
+                            fullName: app.fullName,
+                            email: app.email,
+                            userId: app.userId,
+                            accountEmail: app.email,
+                            accountRole: "user",
+                            accountStatus: app.userAccountStatus || (app.userId ? "active" : null),
+                          })
+                        }
+                        className="rounded-lg border border-slate-200 p-1.5 text-slate-700 hover:border-[#0098d9] hover:text-[#0284c7]"
+                      >
+                        <KeyRound className="size-3.5" />
                       </button>
                       {(app.status === "pending" || app.status === "under_review") && (
                         <>
@@ -460,6 +621,144 @@ export function AdminResidentApplicationsPanel() {
                 Confirm
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      <AdminPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
+      <AccountLinkModal target={linkTarget} onClose={() => setLinkTarget(null)} onCompleted={invalidate} />
+
+      {editModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-white/40 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0284c7]">
+                  Resident Teachers Registry
+                </p>
+                <h3 className="font-display text-lg font-extrabold text-[#0b2347]">
+                  {residentForm.id ? `Edit Resident: ${residentForm.fullName}` : "Register New Resident Teacher"}
+                </h3>
+              </div>
+              <button type="button" onClick={() => setEditModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700">
+                <X className="size-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveResidentMut.mutate(residentForm);
+              }}
+              className="mt-4 space-y-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  Full Name *
+                  <input required value={residentForm.fullName} onChange={(e) => setResidentForm({ ...residentForm, fullName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Email Address *
+                  <input required type="email" value={residentForm.email} onChange={(e) => setResidentForm({ ...residentForm, email: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Telephone
+                  <input value={residentForm.phone} onChange={(e) => setResidentForm({ ...residentForm, phone: e.target.value })} placeholder="+250 7XX XXX XXX" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Gender
+                  <select value={residentForm.gender} onChange={(e) => setResidentForm({ ...residentForm, gender: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="">Select gender…</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Assigned Model School
+                  <select value={residentForm.modelSchool} onChange={(e) => setResidentForm({ ...residentForm, modelSchool: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="">Select model school…</option>
+                    {schoolList.map((s: any) => (
+                      <option key={s.id} value={s.name}>{s.name} ({s.district})</option>
+                    ))}
+                    {residentForm.modelSchool && !schoolList.some((s: any) => s.name === residentForm.modelSchool) && (
+                      <option value={residentForm.modelSchool}>{residentForm.modelSchool}</option>
+                    )}
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  District
+                  <input value={residentForm.district} onChange={(e) => setResidentForm({ ...residentForm, district: e.target.value })} placeholder="e.g. Gicumbi, Gisagara" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Cohort
+                  <select value={residentForm.cohort} onChange={(e) => setResidentForm({ ...residentForm, cohort: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="Cohort 1 (2023–2024)">Cohort 1 (2023–2024)</option>
+                    {cohortList.filter((c: any) => c.name !== "Cohort 1 (2023–2024)").map((c: any) => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Host TTC
+                  <select value={residentForm.hostTtc} onChange={(e) => setResidentForm({ ...residentForm, hostTtc: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="TTC Save">TTC Save</option>
+                    <option value="TTC de la Salle Byumba">TTC de la Salle Byumba</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Participation Period
+                  <input value={residentForm.participationYear} onChange={(e) => setResidentForm({ ...residentForm, participationYear: e.target.value })} placeholder="2023–2024" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Workflow Status
+                  <select value={residentForm.status} onChange={(e) => setResidentForm({ ...residentForm, status: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <option value="published">Published</option>
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="under_review">Under Review</option>
+                    <option value="unpublished">Unpublished</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="draft">Draft</option>
+                  </select>
+                </label>
+              </div>
+              <MediaUploadField
+                label="Profile Photograph"
+                value={residentForm.photoUrl}
+                onChange={(v) => setResidentForm({ ...residentForm, photoUrl: v })}
+                defaultAltText={residentForm.fullName ? `Portrait of ${residentForm.fullName}` : "Resident teacher photo"}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  Subjects Taught
+                  <input value={residentForm.subjects} onChange={(e) => setResidentForm({ ...residentForm, subjects: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  Qualifications
+                  <input value={residentForm.qualifications} onChange={(e) => setResidentForm({ ...residentForm, qualifications: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+              </div>
+              <label className="block text-xs font-bold text-slate-700">
+                Biography &amp; Professional Summary
+                <textarea rows={3} value={residentForm.bio} onChange={(e) => setResidentForm({ ...residentForm, bio: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              </label>
+              <div className="flex flex-wrap gap-6 text-xs font-bold text-slate-700">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={residentForm.isFeatured} onChange={(e) => setResidentForm({ ...residentForm, isFeatured: e.target.checked })} className="size-4 accent-[#0098d9]" />
+                  Feature on public Highlights
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={residentForm.isAlumni} onChange={(e) => setResidentForm({ ...residentForm, isAlumni: e.target.checked })} className="size-4 accent-[#0098d9]" />
+                  Mark as Graduated Alumni Member
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button type="button" onClick={() => setEditModalOpen(false)} className="button-secondary text-xs">Cancel</button>
+                <button type="submit" disabled={saveResidentMut.isPending} className="button-primary text-xs">
+                  {saveResidentMut.isPending && <Loader2 className="size-3.5 animate-spin" />}
+                  <span>{residentForm.id ? "Save Changes" : "Register Resident"}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

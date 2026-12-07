@@ -1173,6 +1173,7 @@ export function NewsManager({ rows, onDelete, onRefresh }: any) {
   });
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
 
   const submit = async () => {
     if (!form.title.trim() || !form.slug.trim()) {
@@ -1203,6 +1204,7 @@ export function NewsManager({ rows, onDelete, onRefresh }: any) {
 
   return (
     <div className="admin-content">
+      <AdminPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete news article?"
@@ -1330,6 +1332,24 @@ export function NewsManager({ rows, onDelete, onRefresh }: any) {
                     </td>
                     <td className="admin-row-actions">
                       <div className="inline-flex gap-1.5">
+                        <button
+                          type="button"
+                          className="admin-table-action"
+                          onClick={() =>
+                            setPreviewItem({
+                              kind: "news",
+                              title: row.title,
+                              subtitle: `/${row.slug}`,
+                              badge: row.category || "Announcements",
+                              status: row.status,
+                              imageUrl: row.imageUrl || undefined,
+                              summary: row.excerpt || undefined,
+                              body: row.body || undefined,
+                            })
+                          }
+                        >
+                          <Eye className="size-3.5" /> Preview
+                        </button>
                         <button
                           type="button"
                           className="admin-table-action"

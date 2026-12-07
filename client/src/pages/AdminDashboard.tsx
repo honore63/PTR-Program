@@ -250,11 +250,16 @@ function AdminLoginForm() {
   return (
     <div className="admin-access relative isolate overflow-hidden">
       <div className="pointer-events-none fixed inset-0 -z-10" aria-hidden="true">
-        <div className="absolute inset-0 bg-[linear-gradient(135deg,#040e21_0%,#091d3e_55%,#0b284d_100%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(0,152,217,0.2),transparent_45%)]" />
+        <PublicImage
+          src="/storage/ptrp-pilot-launch.jpg"
+          alt="PTR Alumni Network educators"
+          className="h-full w-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(4,14,33,0.88)_0%,rgba(9,29,62,0.78)_55%,rgba(11,40,77,0.74)_100%)] backdrop-blur-[2px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(0,152,217,0.22),transparent_45%)]" />
       </div>
 
-      <div className="glass-panel w-full max-w-[440px] p-7 text-[#0b2347] shadow-2xl sm:p-9">
+      <div className="glass-panel w-full max-w-[440px] border border-white/40 bg-white/88 p-7 text-[#0b2347] shadow-2xl backdrop-blur-xl sm:p-9">
         <div className="flex flex-col items-center text-center">
           <BrandMark compact asLink={false} />
           <h1 className="font-display mt-5 text-2xl font-extrabold text-[#0b2347]">PTRP Admin Workspace</h1>
@@ -371,6 +376,18 @@ export default function AdminDashboard() {
   useEffect(() => {
     setTab(isAdmin ? "overview" : "content");
   }, [isAdmin]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setQuickCreateOpen(false);
+        setNotifPopoverOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const overview = useApiQuery<any>(queryKeys.adminOverview, "admin/overview", isAdmin);
   const recentUpdates = useApiQuery<any[]>(queryKeys.adminRecentUpdates, "admin/recent-updates", isAdmin);
@@ -1182,6 +1199,23 @@ export default function AdminDashboard() {
             <p className="eyebrow text-[#0284c7]">{activeMeta.group}</p>
             <h1>{activeMeta.title}</h1>
             <p>{activeMeta.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageContent && tab !== "appearance" && (
+              <button
+                type="button"
+                onClick={() => setTab("appearance")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#0b2347] shadow-2xs transition hover:border-[#0284c7] hover:text-[#0284c7]"
+              >
+                <Sparkles className="size-3.5 text-[#0284c7]" /> Page Background
+              </button>
+            )}
+            <a
+              href={import.meta.env.BASE_URL}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-[#0284c7] hover:text-[#0284c7]"
+            >
+              Public Site <ArrowUp className="size-3.5 rotate-45" />
+            </a>
           </div>
         </div>
 

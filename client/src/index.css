@@ -1102,6 +1102,7 @@ textarea:focus-visible {
   padding: 14px;
   background: #040d18;
   color: #e2e8f0;
+  color-scheme: dark;
   transition: grid-template-columns 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1125,7 +1126,31 @@ textarea:focus-visible {
   color: #ffffff;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   z-index: 45;
+}
+
+.admin-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-app ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-app ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-app ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.admin-app ::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
 }
 
 .admin-nav-group-toggle {

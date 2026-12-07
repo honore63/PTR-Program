@@ -2548,3 +2548,167 @@ main > section[class*="py-"] {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   Strict Dark Midnight-Teal Glassmorphism Enforcement for Admin Portal
+   Ensures zero harsh white backgrounds anywhere on screen in /admin
+   (while preserving @media print white paper output for A4 forms).
+   ========================================================================== */
+
+.admin-access .glass-panel {
+  background: rgba(11, 22, 42, 0.88) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  color: #f8fafc !important;
+  backdrop-filter: blur(22px) saturate(150%);
+}
+
+.admin-access .glass-panel h1,
+.admin-access .glass-panel label {
+  color: #f8fafc !important;
+}
+
+.admin-access .glass-panel p,
+.admin-access .glass-panel span:not(.text-rose-800) {
+  color: #cbd5e1;
+}
+
+.admin-access .field-input,
+.admin-access input {
+  background: rgba(6, 15, 29, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+}
+
+.admin-app .bg-white,
+.admin-app .bg-white\/95,
+.admin-app .bg-white\/90,
+.admin-app .bg-white\/88,
+.admin-app .bg-white\/85,
+.admin-app .bg-white\/80,
+.admin-app .bg-white\/75,
+.admin-app .bg-slate-50,
+.admin-app .bg-slate-50\/80,
+.admin-app .bg-slate-50\/70,
+.admin-app .bg-slate-100 {
+  background-color: rgba(12, 24, 44, 0.84) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #e2e8f0;
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+.admin-app .text-\[\#0b2347\],
+.admin-app .text-slate-900,
+.admin-app .text-slate-800,
+.admin-app .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+
+.admin-app .text-slate-600,
+.admin-app .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+.admin-app .text-\[\#0284c7\] {
+  color: #38bdf8 !important;
+}
+
+.admin-app .border-slate-200,
+.admin-app .border-slate-200\/80,
+.admin-app .border-slate-100,
+.admin-app .border-slate-300,
+.admin-app .divide-slate-100 > * + * {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+.admin-app input:not([type="checkbox"]):not([type="file"]),
+.admin-app select,
+.admin-app textarea {
+  background-color: rgba(7, 15, 29, 0.86) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+}
+
+.admin-app input::placeholder,
+.admin-app textarea::placeholder {
+  color: #64748b !important;
+}
+
+.admin-app .upload-drop {
+  background: rgba(7, 16, 30, 0.72) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #e2e8f0 !important;
+}
+
+.admin-app .button-secondary {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #e2e8f0 !important;
+}
+
+.admin-app .button-secondary:hover {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #ffffff !important;
+}
+
+.admin-app .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+  color: #6ee7b7 !important;
+}
+
+.admin-app .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+  color: #fcd34d !important;
+}
+
+.admin-app .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(251, 113, 133, 0.35) !important;
+  color: #fda4af !important;
+}
+
+.admin-app .bg-sky-50,
+.admin-app .bg-sky-50\/80,
+.admin-app .bg-teal-50 {
+  background-color: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #7dd3fc !important;
+}
+
+@media screen {
+  .admin-app .a4-desk,
+  .admin-app .a4-toolbar {
+    background: rgba(8, 17, 32, 0.76) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #e2e8f0 !important;
+  }
+
+  .admin-app .a4-sheet {
+    background: rgba(12, 24, 44, 0.90) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: #e2e8f0 !important;
+    box-shadow: 0 24px 50px -16px rgba(0, 0, 0, 0.65) !important;
+  }
+
+  .admin-app .a4-letterhead,
+  .admin-app .a4-section {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    background: rgba(8, 17, 32, 0.45) !important;
+  }
+
+  .admin-app .a4-section-header {
+    background: rgba(15, 29, 52, 0.72) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .admin-app .a4-section-title,
+  .admin-app .a4-field-label {
+    color: #f1f5f9 !important;
+  }
+
+  .admin-app .a4-section-sub {
+    color: #94a3b8 !important;
+  }
+}

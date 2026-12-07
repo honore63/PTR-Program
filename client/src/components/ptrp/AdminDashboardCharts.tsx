@@ -49,9 +49,11 @@ type DashboardChartsPayload = {
 
 export function AdminDashboardCharts({
   onNavigate,
+  onRegisterResident,
   userName,
 }: {
   onNavigate: (tab: any) => void;
+  onRegisterResident?: () => void;
   userName?: string;
 }) {
   const chartsQuery = useApiQuery<DashboardChartsPayload>(
@@ -146,8 +148,8 @@ export function AdminDashboardCharts({
 
   return (
     <div className="admin-content">
-      {/* Executive Welcome Glass Strip */}
-      <section className="rounded-2xl border border-white/10 bg-[#0c182c]/70 p-5 shadow-xl backdrop-blur-xl">
+      {/* Guided 1-Click Common Tasks Bar for Non-Technical Users */}
+      <section className="rounded-2xl border border-white/10 bg-[#0b182e]/80 p-5 shadow-xl backdrop-blur-xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-2xl space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
@@ -157,23 +159,37 @@ export function AdminDashboardCharts({
               Welcome to PTR Alumni Network
             </h2>
             <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-              Manage the people, activities, and impact of the Primary Teacher Residency Program.
+              Choose a quick task below to register a new resident teacher, approve applications, or manage school &amp; website records.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onNavigate("teachers-hub")}
-              className="rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-500/30"
+              onClick={() => (onRegisterResident ? onRegisterResident() : onNavigate("teachers-hub"))}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-300/60 bg-cyan-500 px-4 py-2.5 text-xs font-extrabold text-[#041021] shadow-lg transition hover:bg-cyan-400"
             >
-              Review Applications ({kpis.pendingApplications ?? 0})
+              + Register New Resident
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("teachers-hub")}
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/[0.12]"
+            >
+              Review Pending ({kpis.pendingApplications ?? 0})
             </button>
             <button
               type="button"
               onClick={() => onNavigate("leadership-hub")}
-              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/[0.12]"
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/[0.12]"
             >
-              <HeartHandshake className="mr-1 inline size-3.5 text-cyan-300" /> Assign Mentorship
+              <HeartHandshake className="mr-1 inline size-3.5 text-cyan-300" /> Add Coordinator / Mentor
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("website-hub")}
+              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/[0.12]"
+            >
+              Post News / Pages
             </button>
           </div>
         </div>

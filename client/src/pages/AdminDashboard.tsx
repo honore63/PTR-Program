@@ -360,11 +360,11 @@ function AdminLoginForm() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(0,152,217,0.22),transparent_45%)]" />
       </div>
 
-      <div className="glass-panel w-full max-w-[440px] border border-white/40 bg-white/88 p-7 text-[#0b2347] shadow-2xl backdrop-blur-xl sm:p-9">
+      <div className="glass-panel w-full max-w-[440px] border border-cyan-400/25 bg-[#0b162a]/90 p-7 text-white shadow-2xl backdrop-blur-xl sm:p-9">
         <div className="flex flex-col items-center text-center">
-          <BrandMark compact asLink={false} />
-          <h1 className="font-display mt-5 text-2xl font-extrabold text-[#0b2347]">PTRP Admin Workspace</h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+          <BrandMark compact light asLink={false} />
+          <h1 className="font-display mt-5 text-2xl font-extrabold text-white">PTRP Admin Workspace</h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
             Authorized access for PTR Alumni Network editors and administrators.
           </p>
         </div>
@@ -453,6 +453,7 @@ export default function AdminDashboard() {
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [registerResidentSignal, setRegisterResidentSignal] = useState(0);
   const [editing, setEditing] = useState<number | null>(null);
   const [contentForm, setContentForm] = useState({ slug: "", title: "", summary: "", body: "", status: "draft" as "draft" | "published" });
   const [deleteContentTarget, setDeleteContentTarget] = useState<any | null>(null);
@@ -1136,6 +1137,9 @@ export default function AdminDashboard() {
                         type="button"
                         onClick={() => {
                           navigateTo(item.id);
+                          if (item.id === "resident-teachers") {
+                            setRegisterResidentSignal((n) => n + 1);
+                          }
                           setQuickCreateOpen(false);
                         }}
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-100 hover:bg-sky-500/15"
@@ -1306,7 +1310,14 @@ export default function AdminDashboard() {
 
         {/* Route Active Panel */}
         {tab === "overview" && (
-          <AdminDashboardCharts onNavigate={navigateTo} userName={user?.name ?? undefined} />
+          <AdminDashboardCharts
+            onNavigate={navigateTo}
+            onRegisterResident={() => {
+              navigateTo("resident-teachers");
+              setRegisterResidentSignal((n) => n + 1);
+            }}
+            userName={user?.name ?? undefined}
+          />
         )}
         {tab === "form-submissions" && tabAccess["form-submissions"] && <AdminFormSubmissionsPanel />}
         {tab === "content" && (
@@ -1473,7 +1484,9 @@ export default function AdminDashboard() {
           />
         )}
         {tab === "audit-logs" && <AuditLogsPanel />}
-        {tab === "resident-teachers" && <AdminResidentApplicationsPanel />}
+        {tab === "resident-teachers" && (
+          <AdminResidentApplicationsPanel openRegisterSignal={registerResidentSignal} />
+        )}
         {tab === "resident-best-practices" && <AdminBestPracticesModerationPanel />}
         {tab === "navigation" && <NavigationManager rows={navigationRows} onSave={saveNavigation.mutate} onDelete={(id: number) => deleteNavigation.mutate(id)} saving={saveNavigation.isPending} />}
         {tab === "settings" && <WebsiteSettingsManager rows={settingRows} onSave={saveSetting.mutate} onDelete={(key: string) => deleteSetting.mutate(key)} saving={saveSetting.isPending} />}

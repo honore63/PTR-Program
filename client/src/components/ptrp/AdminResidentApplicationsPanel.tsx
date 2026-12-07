@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -90,7 +90,7 @@ const statusPill = (status: string) => {
   );
 };
 
-export function AdminResidentApplicationsPanel() {
+export function AdminResidentApplicationsPanel({ openRegisterSignal = 0 }: { openRegisterSignal?: number }) {
   const qc = useQueryClient();
   const { data: apps = [], isLoading } = useApiQuery<ResidentApp[]>(queryKeys.adminResidentApplications, "admin/resident-applications");
   const { data: cohortList = [] } = useApiQuery<any[]>(queryKeys.adminCohorts, "admin/cohorts");
@@ -182,6 +182,12 @@ export function AdminResidentApplicationsPanel() {
     setEditModalOpen(true);
   };
 
+  useEffect(() => {
+    if (openRegisterSignal > 0) {
+      openResidentForm();
+    }
+  }, [openRegisterSignal]);
+
   const detailQuery = useApiQuery<ResidentApp>(
     queryKeys.adminResidentApplication(selectedId ?? 0),
     `admin/resident-applications/${selectedId}`,
@@ -271,18 +277,23 @@ export function AdminResidentApplicationsPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-xl font-extrabold text-[#0b2347]">
-            Resident Applications & Directory <span className="ml-2 rounded-full bg-[#0098d9]/12 px-3 py-0.5 text-xs font-bold text-[#0284c7]">{stats.total} total</span>
+          <h2 className="font-display text-xl font-extrabold text-white">
+            Resident Teachers &amp; Applications{" "}
+            <span className="ml-2 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-0.5 text-xs font-bold text-cyan-300">
+              {stats.total} total
+            </span>
           </h2>
-          <p className="mt-1 text-sm text-slate-600">Verify applicants before granting Residents Portal access, inspect uploaded documents, or manage active resident accounts.</p>
+          <p className="mt-1 text-sm text-slate-300">
+            Click <strong>+ Register New Resident</strong> to add a resident teacher directly, or click <strong>Inspect</strong> / <strong>Approve</strong> on any applicant below.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => openResidentForm()}
-            className="button-primary text-xs"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-300/60 bg-cyan-500 px-4 py-2.5 text-xs font-extrabold text-[#041021] shadow-lg transition hover:bg-cyan-400"
           >
-            <UserPlus className="size-4" /> Register Resident
+            <UserPlus className="size-4" /> + Register New Resident
           </button>
           <a href={`${import.meta.env.BASE_URL}api/admin/resident-applications/export`} className="button-secondary text-xs">
             <Download className="size-4" /> Export CSV

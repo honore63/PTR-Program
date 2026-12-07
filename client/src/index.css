@@ -2604,32 +2604,41 @@ main > section[class*="py-"] {
   color: #f8fafc !important;
 }
 
-.admin-app .bg-white,
-.admin-app .bg-white\/95,
-.admin-app .bg-white\/90,
-.admin-app .bg-white\/88,
-.admin-app .bg-white\/85,
-.admin-app .bg-white\/80,
-.admin-app .bg-white\/75,
-.admin-app .bg-slate-50,
-.admin-app .bg-slate-50\/80,
-.admin-app .bg-slate-50\/70,
-.admin-app .bg-slate-100 {
-  background-color: rgba(12, 24, 44, 0.84) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-  color: #e2e8f0;
+.admin-app [class*="bg-white"],
+.admin-app [class*="bg-slate-50"],
+.admin-app [class*="bg-slate-100"],
+.admin-app [class*="bg-slate-200"],
+.admin-app .admin-media-card,
+.admin-app .admin-media-file,
+.admin-app .admin-starter-card,
+.admin-app .a4-tool-btn,
+.admin-app .a4-ref-chip,
+.admin-app .a4-workspace-compact .a4-toolbar {
+  background-color: rgba(12, 24, 44, 0.86) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e2e8f0 !important;
   backdrop-filter: blur(18px) saturate(145%);
+}
+
+.admin-app [class*="hover:bg-slate-"]:hover,
+.admin-app [class*="hover:bg-white"]:hover,
+.admin-app .admin-starter-card:hover {
+  background-color: rgba(56, 189, 248, 0.12) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
 }
 
 .admin-app .text-\[\#0b2347\],
 .admin-app .text-slate-900,
 .admin-app .text-slate-800,
-.admin-app .text-slate-700 {
+.admin-app .text-slate-700,
+.admin-app .admin-media-meta strong {
   color: #f1f5f9 !important;
 }
 
 .admin-app .text-slate-600,
-.admin-app .text-slate-500 {
+.admin-app .text-slate-500,
+.admin-app .admin-media-meta span {
   color: #94a3b8 !important;
 }
 
@@ -2637,18 +2646,19 @@ main > section[class*="py-"] {
   color: #38bdf8 !important;
 }
 
-.admin-app .border-slate-200,
-.admin-app .border-slate-200\/80,
-.admin-app .border-slate-100,
-.admin-app .border-slate-300,
+.admin-app [class*="border-slate-"],
 .admin-app .divide-slate-100 > * + * {
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 .admin-app input:not([type="checkbox"]):not([type="file"]),
 .admin-app select,
-.admin-app textarea {
-  background-color: rgba(7, 15, 29, 0.86) !important;
+.admin-app textarea,
+.admin-app .a4-input,
+.admin-app .a4-select,
+.admin-app .a4-textarea,
+.admin-app .a4-code-chip {
+  background-color: rgba(7, 15, 29, 0.88) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
 }
@@ -2705,35 +2715,44 @@ main > section[class*="py-"] {
 @media screen {
   .admin-app .a4-desk,
   .admin-app .a4-toolbar {
-    background: rgba(8, 17, 32, 0.76) !important;
+    background: rgba(8, 17, 32, 0.78) !important;
     border-color: rgba(255, 255, 255, 0.1) !important;
     color: #e2e8f0 !important;
+    box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.55) !important;
   }
 
   .admin-app .a4-sheet {
-    background: rgba(12, 24, 44, 0.90) !important;
+    background: rgba(12, 24, 44, 0.92) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: #e2e8f0 !important;
     box-shadow: 0 24px 50px -16px rgba(0, 0, 0, 0.65) !important;
   }
 
   .admin-app .a4-letterhead,
-  .admin-app .a4-section {
+  .admin-app .a4-section,
+  .admin-app .a4-section-body,
+  .admin-app .a4-sheet-footer {
     border-color: rgba(255, 255, 255, 0.12) !important;
     background: rgba(8, 17, 32, 0.45) !important;
+    color: #e2e8f0 !important;
   }
 
   .admin-app .a4-section-header {
-    background: rgba(15, 29, 52, 0.72) !important;
+    background: rgba(15, 29, 52, 0.78) !important;
     border-bottom-color: rgba(255, 255, 255, 0.1) !important;
   }
 
   .admin-app .a4-section-title,
-  .admin-app .a4-field-label {
+  .admin-app .a4-field-label,
+  .admin-app .a4-sheet h1,
+  .admin-app .a4-sheet h2,
+  .admin-app .a4-sheet h3,
+  .admin-app .a4-sheet strong {
     color: #f1f5f9 !important;
   }
 
-  .admin-app .a4-section-sub {
+  .admin-app .a4-section-sub,
+  .admin-app .a4-sheet p {
     color: #94a3b8 !important;
   }
 }

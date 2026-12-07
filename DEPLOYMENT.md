@@ -1,8 +1,32 @@
 # Deployment Guide - PTR ALUMNI NETWORK
 
-This guide covers a complete Render deployment (static React frontend, Docker-based PHP REST API, and MySQL) plus the existing Apache and Docker alternatives. Render does not offer a managed MySQL service: its MySQL option is a self-managed Docker service with a persistent disk. For managed MySQL, use an external provider such as AWS RDS for MySQL; do not substitute PostgreSQL.
+The primary production deployment runs natively on **Vercel (Static React SPA + Node.js Serverless API) + Neon PostgreSQL**, eliminating the need for a separate PHP or MySQL server. Legacy PHP/MySQL deployment instructions for cPanel, Render, and Docker remain archived below and in `legacy-php/api/`.
 
-> Do not use Vercel or Netlify for the full stack: they cannot execute `api/index.php` or connect to MySQL through PDO. They can only host the static frontend.
+---
+
+## 0. Vercel + Neon PostgreSQL (Recommended Primary Deployment)
+
+### Required Vercel Environment Variables
+In **Vercel → Project Settings → Environment Variables**, configure:
+
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | Your Neon PostgreSQL pooled connection string (`postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require`) |
+| `JWT_SECRET` | Random 64-hex (minimum 32-char) secret for HS256 session cookies (`ptrp_session`) |
+
+Never set database credentials or `JWT_SECRET` as `VITE_*` variables or commit `.env` to Git.
+
+### How Routing & Uploads Work on Vercel
+- `vercel.json` builds the React frontend (`dist/public`) and routes `/api/*` and `/uploads/*` directly to the Vercel Node.js Serverless Function [`api/index.ts`](./api/index.ts) backed by [`server/neon/app.ts`](./server/neon/app.ts).
+- All 29 PTRP tables plus binary file uploads (`"mediaBlobs"`) live persistently in Neon PostgreSQL (`database/neon_schema.sql`), automatically verified once per cold start via `ensureNeonSchema()`.
+- To initialize or re-seed a fresh Neon PostgreSQL database from your workstation:
+  ```bash
+  # Put DATABASE_URL and JWT_SECRET in gitignored .env, then run:
+  PTRP_INITIAL_ADMIN_EMAIL=ptrpresidenteachers100@gmail.com PTRP_INITIAL_ADMIN_PASSWORD='<secure-password>' pnpm db:seed:neon
+  ```
+- Verify after deployment:
+  - `GET https://<your-vercel-domain>/api/health` → `{"status":"ok","database":"connected","provider":"neon-postgresql"}`
+  - Sign in at `/portal` with the administrator account and confirm `/admin`, `/residents`, `/practices`, `/resident-portal`, and `/uploads/*` load cleanly.
 
 ---
 

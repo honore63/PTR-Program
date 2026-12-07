@@ -3,9 +3,23 @@
   "framework": "vite",
   "buildCommand": "pnpm install --frozen-lockfile && pnpm exec vite build --base=/",
   "outputDirectory": "dist/public",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 30,
+      "memory": 1024
+    }
+  },
   "rewrites": [
     {
-      "source": "/((?!assets|manus-storage|resources|partners|favicon|robots|sitemap).*)",
+      "source": "/api/(.*)",
+      "destination": "/api/index?__path=/api/$1"
+    },
+    {
+      "source": "/uploads/(.*)",
+      "destination": "/api/index?__path=/uploads/$1"
+    },
+    {
+      "source": "/((?!assets|manus-storage|storage|gallery|resources|partners|favicon|robots|sitemap|honore-tuyishime\\.png|ptrp-logo\\.svg|routes\\.json|manus-routes\\.json|api|uploads).*)",
       "destination": "/index.html"
     }
   ],

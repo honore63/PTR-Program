@@ -834,6 +834,11 @@ export function createAdminCmsRouter(): Router {
       const filename = inputString(data, "filename", 255, true)!;
       const mimeType = inputString(data, "mimeType", 120, true)!;
       const altText = inputString(data, "altText", 255);
+      const folder = inputString(data, "folder", 120) ?? "general";
+      const title = inputString(data, "title", 255);
+      const caption = inputString(data, "caption", 2000);
+      const assignedPage = inputString(data, "assignedPage", 120);
+      const focalPoint = inputString(data, "focalPoint", 60) ?? "center center";
       const base64 = inputString(data, "base64", 14_000_000, true)!;
 
       const saved = await saveBase64Blob({
@@ -860,9 +865,22 @@ export function createAdminCmsRouter(): Router {
       });
 
       const inserted = await queryOne(
-        `INSERT INTO "mediaAssets" (filename, "storageKey", url, "mimeType", size, "altText", status, "uploadedBy")
-         VALUES ($1,$2,$3,$4,$5,$6,'approved',$7) RETURNING *`,
-        [saved.originalFilename, saved.storageKey, saved.url, saved.mimeType, saved.size, altText, user.id],
+        `INSERT INTO "mediaAssets" (filename, "storageKey", url, "mimeType", size, "altText", folder, title, caption, "assignedPage", "focalPoint", status, "uploadedBy")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'approved',$12) RETURNING *`,
+        [
+          saved.originalFilename,
+          saved.storageKey,
+          saved.url,
+          saved.mimeType,
+          saved.size,
+          altText,
+          folder,
+          title,
+          caption,
+          assignedPage,
+          focalPoint,
+          user.id,
+        ],
       );
       res.status(201).json(inserted);
     }),
@@ -880,6 +898,26 @@ export function createAdminCmsRouter(): Router {
       if ("altText" in data) {
         sets.push(`"altText" = $${p++}`);
         params.push(inputString(data, "altText", 255));
+      }
+      if ("folder" in data) {
+        sets.push(`folder = $${p++}`);
+        params.push(inputString(data, "folder", 120) ?? "general");
+      }
+      if ("title" in data) {
+        sets.push(`title = $${p++}`);
+        params.push(inputString(data, "title", 255));
+      }
+      if ("caption" in data) {
+        sets.push(`caption = $${p++}`);
+        params.push(inputString(data, "caption", 2000));
+      }
+      if ("assignedPage" in data) {
+        sets.push(`"assignedPage" = $${p++}`);
+        params.push(inputString(data, "assignedPage", 120));
+      }
+      if ("focalPoint" in data) {
+        sets.push(`"focalPoint" = $${p++}`);
+        params.push(inputString(data, "focalPoint", 60) ?? "center center");
       }
       if ("status" in data) {
         const st = String(data.status ?? "");
@@ -1004,7 +1042,9 @@ export function createAdminCmsRouter(): Router {
       const password = String(data.password ?? "");
       if (password.length < 8) throw new ApiError(400, "Password must be at least 8 characters.");
       const role = String(data.role ?? "user");
-      if (!["user", "editor", "admin", "super_admin"].includes(role)) throw new ApiError(400, "Invalid role.");
+      if (!["user", "coordinator", "mentor", "editor", "admin", "super_admin"].includes(role)) {
+        throw new ApiError(400, "Invalid role.");
+      }
       if (role === "super_admin" && actor.role !== "super_admin") {
         throw new ApiError(403, "Only a super administrator can create another super administrator.");
       }
@@ -1072,7 +1112,9 @@ export function createAdminCmsRouter(): Router {
       }
       if ("role" in data) {
         const role = String(data.role ?? "");
-        if (!["user", "editor", "admin", "super_admin"].includes(role)) throw new ApiError(400, "Invalid role.");
+        if (!["user", "coordinator", "mentor", "editor", "admin", "super_admin"].includes(role)) {
+          throw new ApiError(400, "Invalid role.");
+        }
         if (role === "super_admin" && actor.role !== "super_admin") {
           throw new ApiError(403, "Only a super administrator can assign the super-administrator role.");
         }
@@ -1154,7 +1196,9 @@ export function createAdminCmsRouter(): Router {
       const actor = await requireAdmin(req);
       const targetId = Number(req.params.id);
       const role = String((req.body as Record<string, unknown>)?.role ?? "");
-      if (!["user", "editor", "admin", "super_admin"].includes(role)) throw new ApiError(400, "Invalid role.");
+      if (!["user", "coordinator", "mentor", "editor", "admin", "super_admin"].includes(role)) {
+        throw new ApiError(400, "Invalid role.");
+      }
       if (role === "super_admin" && actor.role !== "super_admin") {
         throw new ApiError(403, "Only a super administrator can assign the super-administrator role.");
       }
@@ -2160,11 +2204,23 @@ export function createAdminCmsRouter(): Router {
 
   // ---------- Coordinators & Mentors ----------
   const registerTeamCrud = (basePath: string, table: "coordinators" | "mentors", defaultStatus: "published" | "draft") => {
+    const validTeamStatuses = ["draft", "pending_review", "approved", "published", "unpublished", "archived"];
+
     router.get(
       basePath,
       adminOnly,
       asyncHandler(async (_req, res) => {
-        res.json(await query(`SELECT * FROM ${table} ORDER BY "displayOrder" ASC, "fullName" ASC`));
+        res.json(
+          await query(
+            `SELECT t.*,
+                    u.email AS "accountEmail",
+                    u.account_status AS "accountStatus",
+                    u.role AS "accountRole"
+             FROM ${table} t
+             LEFT JOIN users u ON u.id = t."userId"
+             ORDER BY t."displayOrder" ASC, t."fullName" ASC`,
+          ),
+        );
       }),
     );
 
@@ -2172,36 +2228,101 @@ export function createAdminCmsRouter(): Router {
       basePath,
       adminOnly,
       asyncHandler(async (req, res) => {
+        const actor = await requireAdmin(req);
         const data = (req.body ?? {}) as Record<string, unknown>;
         const fullName = inputString(data, "fullName", 255, true)!;
         const organization = inputString(data, "organization", 255, true)!;
+        const position = inputString(data, "position", 180);
+        const district = inputString(data, "district", 180);
+        const schoolName = inputString(data, "schoolName", 255);
         const email = inputString(data, "email", 320);
         const phone = inputString(data, "phone", 64);
         const photoUrl = inputString(data, "photoUrl", 700);
         const bio = inputString(data, "bio", 5000);
         const responsibilities = inputString(data, "responsibilities", 5000);
+        const expertise = inputString(data, "expertise", 2000);
+        const achievements = inputString(data, "achievements", 3000);
+        const appointmentPeriod = inputString(data, "appointmentPeriod", 160);
         const displayOrder = Number.isFinite(Number(data.displayOrder)) ? Math.round(Number(data.displayOrder)) : 0;
-        const isVisible = data.isVisible ? 1 : 0;
+        const isVisible = data.isVisible === false || data.isVisible === 0 || data.isVisible === "0" ? 0 : 1;
         const status = String(data.status ?? defaultStatus);
-        if (status !== "draft" && status !== "published") throw new ApiError(400, "Invalid status.");
+        if (!validTeamStatuses.includes(status)) throw new ApiError(400, "Invalid status.");
         const id = Number(data.id ?? 0) || 0;
         if (id > 0) {
-          res.json(
-            await queryOne(
-              `UPDATE ${table} SET "fullName"=$1, organization=$2, email=$3, phone=$4, "photoUrl"=$5, bio=$6, responsibilities=$7, "displayOrder"=$8, "isVisible"=$9, status=$10, "updatedAt"=NOW()
-               WHERE id=$11 RETURNING *`,
-              [fullName, organization, email, phone, photoUrl, bio, responsibilities, displayOrder, isVisible, status, id],
-            ),
+          const updated = await queryOne(
+            `UPDATE ${table}
+             SET "fullName"=$1, organization=$2, position=$3, district=$4, "schoolName"=$5,
+                 email=$6, phone=$7, "photoUrl"=$8, bio=$9, responsibilities=$10,
+                 expertise=$11, achievements=$12, "appointmentPeriod"=$13,
+                 "displayOrder"=$14, "isVisible"=$15, status=$16, "updatedAt"=NOW()
+             WHERE id=$17 RETURNING *`,
+            [
+              fullName,
+              organization,
+              position,
+              district,
+              schoolName,
+              email,
+              phone,
+              photoUrl,
+              bio,
+              responsibilities,
+              expertise,
+              achievements,
+              appointmentPeriod,
+              displayOrder,
+              isVisible,
+              status,
+              id,
+            ],
           );
+          await logAdminActivity(actor.id, "update", table, id, { fullName, status });
+          res.json(updated);
         } else {
-          res.json(
-            await queryOne(
-              `INSERT INTO ${table} ("fullName", organization, email, phone, "photoUrl", bio, responsibilities, "displayOrder", "isVisible", status)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-              [fullName, organization, email, phone, photoUrl, bio, responsibilities, displayOrder, isVisible, status],
-            ),
+          const inserted = await queryOne<{ id: number }>(
+            `INSERT INTO ${table} ("fullName", organization, position, district, "schoolName", email, phone, "photoUrl", bio, responsibilities, expertise, achievements, "appointmentPeriod", "displayOrder", "isVisible", status)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+            [
+              fullName,
+              organization,
+              position,
+              district,
+              schoolName,
+              email,
+              phone,
+              photoUrl,
+              bio,
+              responsibilities,
+              expertise,
+              achievements,
+              appointmentPeriod,
+              displayOrder,
+              isVisible,
+              status,
+            ],
           );
+          await logAdminActivity(actor.id, "create", table, inserted?.id ?? null, { fullName, status });
+          res.json(inserted);
         }
+      }),
+    );
+
+    router.patch(
+      `${basePath}/:id/status`,
+      adminOnly,
+      asyncHandler(async (req, res) => {
+        const actor = await requireAdmin(req);
+        const id = Number(req.params.id);
+        const status = String((req.body as Record<string, unknown>)?.status ?? "");
+        if (!validTeamStatuses.includes(status)) throw new ApiError(400, "Invalid status.");
+        const isVisibleExpr = status === "published" ? `1` : status === "unpublished" || status === "archived" ? `0` : `"isVisible"`;
+        const updated = await queryOne(
+          `UPDATE ${table} SET status=$1, "isVisible"=${isVisibleExpr}, "updatedAt"=NOW() WHERE id=$2 RETURNING *`,
+          [status, id],
+        );
+        if (!updated) throw new ApiError(404, "Record not found.");
+        await logAdminActivity(actor.id, "status_change", table, id, { status });
+        res.json(updated);
       }),
     );
 
@@ -2209,7 +2330,10 @@ export function createAdminCmsRouter(): Router {
       `${basePath}/:id`,
       adminOnly,
       asyncHandler(async (req, res) => {
-        await query(`DELETE FROM ${table} WHERE id = $1`, [Number(req.params.id)]);
+        const actor = await requireAdmin(req);
+        const id = Number(req.params.id);
+        await query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+        await logAdminActivity(actor.id, "delete", table, id);
         res.json({ success: true });
       }),
     );

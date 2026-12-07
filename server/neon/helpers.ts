@@ -22,7 +22,7 @@ export interface AuthUser {
   username: string | null;
   email: string | null;
   loginMethod: string | null;
-  role: "user" | "editor" | "admin" | "super_admin";
+  role: "user" | "coordinator" | "mentor" | "editor" | "admin" | "super_admin";
   account_status: "active" | "inactive";
   account_type: "public" | "resident_teacher" | "admin";
   createdAt: string | Date;

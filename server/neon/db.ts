@@ -719,6 +719,141 @@ INSERT INTO "websiteSettings" ("settingKey", "settingValue") VALUES
   ('primaryColor', '#0b2347'),
   ('accentColor', '#0098d9')
 ON CONFLICT ("settingKey") DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS cohorts (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL UNIQUE,
+  "yearRange" VARCHAR(80),
+  "hostTtcs" VARCHAR(255),
+  description TEXT,
+  "startDate" VARCHAR(32),
+  "endDate" VARCHAR(32),
+  status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('planned', 'active', 'completed', 'archived')),
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS stakeholder_categories (
+  id SERIAL PRIMARY KEY,
+  slug VARCHAR(120) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  description TEXT,
+  "displayOrder" INTEGER NOT NULL DEFAULT 0,
+  "isVisible" INTEGER NOT NULL DEFAULT 1,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS stakeholders (
+  id SERIAL PRIMARY KEY,
+  "categoryId" INTEGER REFERENCES stakeholder_categories(id) ON DELETE SET NULL,
+  "userId" INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  "fullName" VARCHAR(255) NOT NULL,
+  position VARCHAR(255),
+  organization VARCHAR(255),
+  district VARCHAR(120),
+  email VARCHAR(320),
+  phone VARCHAR(64),
+  "photoUrl" VARCHAR(700),
+  bio TEXT,
+  achievements TEXT,
+  expertise TEXT,
+  "appointmentPeriod" VARCHAR(120),
+  "publicVisible" INTEGER NOT NULL DEFAULT 1,
+  status VARCHAR(24) NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'pending_review', 'approved', 'published', 'unpublished', 'archived')),
+  "displayOrder" INTEGER NOT NULL DEFAULT 0,
+  "archivedAt" TIMESTAMPTZ,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS stakeholders_cat_idx ON stakeholders ("categoryId", status, "displayOrder");
+
+CREATE TABLE IF NOT EXISTS mentorship_assignments (
+  id SERIAL PRIMARY KEY,
+  "mentorId" INTEGER NOT NULL REFERENCES mentors(id) ON DELETE CASCADE,
+  "residentTeacherId" INTEGER NOT NULL REFERENCES resident_teachers(id) ON DELETE CASCADE,
+  "schoolName" VARCHAR(255),
+  cohort VARCHAR(80),
+  "focusArea" VARCHAR(255),
+  "activitiesNotes" TEXT,
+  achievements TEXT,
+  status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'paused')),
+  "assignedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS mentorship_mentor_idx ON mentorship_assignments ("mentorId");
+CREATE INDEX IF NOT EXISTS mentorship_resident_idx ON mentorship_assignments ("residentTeacherId");
+
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS position VARCHAR(255);
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS district VARCHAR(120);
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS "schoolName" VARCHAR(255);
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS expertise TEXT;
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS achievements TEXT;
+ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS "appointmentPeriod" VARCHAR(120);
+
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS "userId" INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS position VARCHAR(255);
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS district VARCHAR(120);
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS "schoolName" VARCHAR(255);
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS expertise TEXT;
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS achievements TEXT;
+ALTER TABLE mentors ADD COLUMN IF NOT EXISTS "appointmentPeriod" VARCHAR(120);
+
+ALTER TABLE "mediaAssets" ADD COLUMN IF NOT EXISTS folder VARCHAR(80) NOT NULL DEFAULT 'General';
+ALTER TABLE "mediaAssets" ADD COLUMN IF NOT EXISTS title VARCHAR(255);
+ALTER TABLE "mediaAssets" ADD COLUMN IF NOT EXISTS caption TEXT;
+ALTER TABLE "mediaAssets" ADD COLUMN IF NOT EXISTS "assignedPage" VARCHAR(80);
+ALTER TABLE "mediaAssets" ADD COLUMN IF NOT EXISTS "focalPoint" VARCHAR(32) NOT NULL DEFAULT 'center';
+
+DO $$
+DECLARE
+  cname text;
+BEGIN
+  FOR cname IN
+    SELECT conname FROM pg_constraint
+    WHERE conrelid = 'users'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%role%'
+  LOOP
+    EXECUTE 'ALTER TABLE users DROP CONSTRAINT IF EXISTS ' || quote_ident(cname);
+  END LOOP;
+  ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('user', 'coordinator', 'mentor', 'editor', 'admin', 'super_admin'));
+
+  FOR cname IN
+    SELECT conname FROM pg_constraint
+    WHERE conrelid = 'coordinators'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%status%'
+  LOOP
+    EXECUTE 'ALTER TABLE coordinators DROP CONSTRAINT IF EXISTS ' || quote_ident(cname);
+  END LOOP;
+  ALTER TABLE coordinators ADD CONSTRAINT coordinators_status_check CHECK (status IN ('draft', 'pending_review', 'approved', 'published', 'unpublished', 'archived'));
+
+  FOR cname IN
+    SELECT conname FROM pg_constraint
+    WHERE conrelid = 'mentors'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%status%'
+  LOOP
+    EXECUTE 'ALTER TABLE mentors DROP CONSTRAINT IF EXISTS ' || quote_ident(cname);
+  END LOOP;
+  ALTER TABLE mentors ADD CONSTRAINT mentors_status_check CHECK (status IN ('draft', 'pending_review', 'approved', 'published', 'unpublished', 'archived'));
+END $$;
+
+INSERT INTO cohorts (name, "yearRange", "hostTtcs", description, "startDate", "endDate", status)
+VALUES (
+  'Cohort 1 (2023–2024)',
+  '2023 – 2024',
+  'TTC Save & TTC de la Salle Byumba',
+  'Inaugural 100 Primary Teacher Residents across 17 demonstration model schools in Rwanda.',
+  '2023-10-04',
+  '2024-08-05',
+  'active'
+)
+ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO stakeholder_categories (slug, name, description, "displayOrder", "isVisible") VALUES
+  ('program-leadership', 'Program Leadership', 'Executive & national program leadership guiding PTRP.', 1, 1),
+  ('school-leaders', 'School Leaders', 'Principals and school leadership champions at host schools.', 2, 1),
+  ('headteachers', 'Headteachers', 'Headteachers hosting 60% guided teaching practicums.', 3, 1),
+  ('partner-representatives', 'Partner Representatives', 'Institutional focal points across MINEDUC, REB, FSU, IEE, B2R, and Rainwater.', 4, 1),
+  ('program-facilitators', 'Program Facilitators', 'TTC tutors and pedagogy/English/ICT workshop facilitators.', 5, 1),
+  ('education-specialists', 'Education Specialists', 'Curriculum, CBC assessment, and instructional specialists.', 6, 1)
+ON CONFLICT (slug) DO NOTHING;
 `;
 
 export async function ensureNeonSchema(): Promise<void> {

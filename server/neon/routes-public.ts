@@ -1466,5 +1466,46 @@ export function createPublicRouter(): Router {
     }),
   );
 
+  // Public Cohorts
+  router.get(
+    "/cohorts",
+    asyncHandler(async (_req, res) => {
+      res.json(
+        await query(
+          `SELECT id, name, "yearRange", "hostTtcs", description, "startDate", "endDate", status
+           FROM cohorts
+           WHERE status IN ('active', 'completed', 'planned')
+           ORDER BY "startDate" DESC NULLS LAST, id DESC`,
+        ),
+      );
+    }),
+  );
+
+  // Public Stakeholders (published & visible only)
+  router.get(
+    "/stakeholders",
+    asyncHandler(async (req, res) => {
+      const categorySlug = String(req.query.category ?? "").trim();
+      const conditions = [`s.status = 'published'`, `COALESCE(s."publicVisible", 1) = 1`, `COALESCE(sc."isVisible", 1) = 1`];
+      const params: unknown[] = [];
+      if (categorySlug) {
+        conditions.push(`sc.slug = $1`);
+        params.push(categorySlug);
+      }
+      res.json(
+        await query(
+          `SELECT s.id, s."categoryId", s."fullName", s.position, s.organization, s.district,
+                  s."photoUrl", s.bio, s.achievements, s.expertise, s."appointmentPeriod", s."displayOrder",
+                  sc.name AS "categoryName", sc.slug AS "categorySlug"
+           FROM stakeholders s
+           LEFT JOIN stakeholder_categories sc ON s."categoryId" = sc.id
+           WHERE ${conditions.join(" AND ")}
+           ORDER BY COALESCE(sc."displayOrder", 99) ASC, s."displayOrder" ASC, s."fullName" ASC`,
+          params,
+        ),
+      );
+    }),
+  );
+
   return router;
 }

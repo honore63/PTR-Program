@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { ensureNeonSchema } from "./db.js";
 import { ApiError } from "./helpers.js";
 import { createAdminCmsRouter } from "./routes-admin-cms.js";
+import { createAdminExtendedRouter } from "./routes-admin-extended.js";
 import { createAdminResidentsRouter } from "./routes-admin-residents.js";
 import { createPublicRouter, serveUploadedBlob } from "./routes-public.js";
 import { createResidentPortalRouter } from "./routes-resident.js";
@@ -120,6 +121,7 @@ export function createNeonApp() {
   // API Routes
   app.use("/api/resident-portal", createResidentPortalRouter());
   app.use("/api/admin", createAdminCmsRouter());
+  app.use("/api/admin", createAdminExtendedRouter());
   app.use("/api/admin", createAdminResidentsRouter());
   app.use("/api", createPublicRouter());
 

@@ -39,8 +39,10 @@ export default function ProgramTeamPage() {
 
   const coordinatorQuery = useApiQuery<ProgramTeamMember[]>(queryKeys.publicCoordinators, "coordinators");
   const mentorQuery = useApiQuery<ProgramTeamMember[]>(queryKeys.publicMentors, "mentors");
+  const stakeholderQuery = useApiQuery<any[]>(queryKeys.publicStakeholders, "stakeholders");
   const coordinators = coordinatorQuery.data ?? coordinatorsPlaceholder;
   const mentors = mentorQuery.data ?? mentorsPlaceholder;
+  const stakeholders = stakeholderQuery.data ?? [];
   const allMembers = [...coordinators, ...mentors];
 
   const filtered = useMemo(() => {
@@ -60,6 +62,18 @@ export default function ProgramTeamPage() {
   const visibleMentors = filtered.filter(
     (member) => member.role === "mentor" && member.isVisible && member.status === "published",
   );
+  const visibleStakeholders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return stakeholders.filter((s: any) => {
+      const matchesQ =
+        !q ||
+        `${s.fullName} ${s.position ?? ""} ${s.organization ?? ""} ${s.categoryName ?? ""}`
+          .toLowerCase()
+          .includes(q);
+      const matchesOrg = orgFilter === "All organizations" || s.organization === orgFilter;
+      return matchesQ && matchesOrg;
+    });
+  }, [stakeholders, query, orgFilter]);
 
   return (
     <main>
@@ -246,6 +260,70 @@ export default function ProgramTeamPage() {
               </p>
             )}
           </section>
+
+          {visibleStakeholders.length > 0 && (
+            <section className="mt-12 border-t border-slate-200/80 pt-10" aria-labelledby="stakeholders-heading">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                    Programme Governance &amp; Stakeholders
+                  </p>
+                  <h3 id="stakeholders-heading" className="font-display mt-1.5 text-2xl font-extrabold text-[#0b2347]">
+                    Leadership, School Heads &amp; Facilitators
+                  </h3>
+                </div>
+                <span className="tabular-nums text-xs font-semibold text-slate-500">
+                  {visibleStakeholders.length} published profiles
+                </span>
+              </div>
+              <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleStakeholders.map((person: any) => (
+                  <article key={person.id} className="surface-card glass-card-hover overflow-visible">
+                    <div className="relative p-2 pb-0">
+                      {person.photoUrl ? (
+                        <HoverPreviewImage
+                          src={person.photoUrl}
+                          alt={`Portrait of ${person.fullName}`}
+                          aspectClassName="aspect-[16/10]"
+                          objectPosition="center 20%"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex aspect-[16/10] flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#071935] via-[#1e3a5f] to-[#0284c7] text-[#7dd3fc]">
+                          <UserRound className="size-9" strokeWidth={1.5} />
+                          <span className="text-xs font-semibold text-slate-200/80">PTRP Stakeholder</span>
+                        </div>
+                      )}
+                      <span className="pointer-events-none absolute left-5 top-5 z-20 rounded-full border border-white/25 bg-[#0b2347]/85 px-3 py-1 text-[0.62rem] font-extrabold uppercase tracking-wider text-white backdrop-blur-md">
+                        {person.categoryName || "Stakeholder"}
+                      </span>
+                    </div>
+                    <div className="p-6">
+                      <h4 className="font-display text-xl font-extrabold text-[#0b2347]">{person.fullName}</h4>
+                      <p className="mt-1 text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">
+                        {[person.position, person.organization].filter(Boolean).join(" · ")}
+                      </p>
+                      {(person.bio || person.achievements) && (
+                        <p className="mt-3 line-clamp-3 text-sm leading-6 text-[#52677d]">
+                          {person.bio || person.achievements}
+                        </p>
+                      )}
+                      {(person.email || person.district) && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-600">
+                          {person.district && <span>{person.district}</span>}
+                          {person.email && (
+                            <a href={`mailto:${person.email}`} className="text-[#0284c7] hover:underline">
+                              {person.email}
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </section>
     </main>

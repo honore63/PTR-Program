@@ -12,7 +12,9 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  CalendarRange,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Copy,
@@ -22,6 +24,7 @@ import {
   FileText,
   GraduationCap,
   GripVertical,
+  HeartHandshake,
   ImagePlus,
   KeyRound,
   LayoutDashboard,
@@ -61,6 +64,11 @@ import { AdminFormSubmissionsPanel } from "@/components/ptrp/AdminFormSubmission
 import { ImpactManager, PartnersManager, ResourcesManager } from "@/components/ptrp/AdminCmsModules";
 import { AdminResidentApplicationsPanel } from "@/components/ptrp/AdminResidentApplicationsPanel";
 import { AdminBestPracticesModerationPanel } from "@/components/ptrp/AdminBestPracticesModerationPanel";
+import { resolveAdminBackground } from "@/components/ptrp/adminBackgrounds";
+import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
+import { AdminDashboardCharts } from "@/components/ptrp/AdminDashboardCharts";
+import { AuditLogsPanel, StakeholdersManager } from "@/components/ptrp/AdminPeopleHub";
+import { CohortsManager, MentorshipsManager } from "@/components/ptrp/AdminProgramModules";
 import {
   Bar,
   BarChart,
@@ -101,6 +109,8 @@ type AdminTab =
   | "uploads"
   | "navigation"
   | "schools"
+  | "cohorts"
+  | "mentorships"
   | "teachers"
   | "alumni"
   | "news"
@@ -112,12 +122,14 @@ type AdminTab =
   | "social"
   | "coordinators"
   | "mentors"
+  | "stakeholders"
   | "resident-teachers"
   | "resident-best-practices"
   | "settings"
-  | "users";
+  | "users"
+  | "audit-logs";
 
-type UserRole = "user" | "editor" | "admin" | "super_admin";
+type UserRole = "user" | "coordinator" | "mentor" | "editor" | "admin" | "super_admin";
 
 const starterPages = [
   { slug: "home", title: "PTR Alumni Network home", summary: "Hero, program snapshot, and homepage narrative", body: "Keep this record for the public homepage." },
@@ -166,32 +178,36 @@ const emptyCmsLayout = JSON.stringify({
 }, null, 2);
 
 const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string; group: string }> = {
-  overview: { title: "Workspace Overview", subtitle: "Live programme KPIs, pending reviews, and recent database activity.", group: "Workspace" },
-  "form-submissions": { title: "A4 Form Submissions", subtitle: "Review official submitted A4 forms, attachments, signatures, and export verified PDFs.", group: "Workspace" },
-  "contact-messages": { title: "Contact Message Inbox", subtitle: "Protected visitor and institutional correspondence with honest delivery telemetry.", group: "Workspace" },
-  notifications: { title: "System Notifications", subtitle: "Registration alerts, form submissions, and publishing logs.", group: "Workspace" },
-  analytics: { title: "Website Analytics", subtitle: "Recorded route engagement and traffic trends across public pages.", group: "Workspace" },
-  content: { title: "Pages & Content", subtitle: "Visual section builder and publication overrides for public routes.", group: "Content & Media" },
-  banners: { title: "Page Banners Studio", subtitle: "Manage hero photography, focal framing, alt text, and live preview overlays.", group: "Content & Media" },
-  appearance: { title: "Website Appearance Studio", subtitle: "Configure multi-slide hero carousels, theme presets, glassmorphism overlays, and mobile framing.", group: "Content & Media" },
-  uploads: { title: "Media Library", subtitle: "Inspect, approve, archive, delete, and organize uploaded assets.", group: "Content & Media" },
-  navigation: { title: "Website Navigation", subtitle: "Organize top-level links and nested menu items.", group: "Content & Media" },
-  schools: { title: "Model Schools", subtitle: "Manage TTC-partner model schools and interactive map pins.", group: "Directory & Community" },
-  alumni: { title: "Alumni Directory", subtitle: "Standalone alumni records synced alongside graduated residents.", group: "Directory & Community" },
-  "resident-teachers": { title: "Resident Teachers", subtitle: "Review public registrations, approve profiles, and manage featured teachers.", group: "Directory & Community" },
-  "resident-best-practices": { title: "Resident Best Practices", subtitle: "Manage educator portfolios and classroom evidence.", group: "Directory & Community" },
-  teachers: { title: "Teacher Applications", subtitle: "Review standalone educator applications.", group: "Directory & Community" },
-  coordinators: { title: "Program Coordinators", subtitle: "Manage PTRP TTC coordinators and published profiles.", group: "Directory & Community" },
-  mentors: { title: "Program Mentors", subtitle: "Manage school mentors and institutional guidance.", group: "Directory & Community" },
-  news: { title: "News & Activities", subtitle: "Draft and publish official network articles and announcements.", group: "Directory & Community" },
-  gallery: { title: "Photo & Video Gallery", subtitle: "Curate approved albums, captions, and visual stories.", group: "Directory & Community" },
-  practices: { title: "Classroom Practices", subtitle: "Publish approved teaching guides and practice summaries.", group: "Directory & Community" },
-  impact: { title: "Impact & Achievements", subtitle: "Manage verified programme milestones, statistics, and outcomes.", group: "Directory & Community" },
-  partners: { title: "Programme Partners", subtitle: "Manage partner institutions, logos, roles, and links.", group: "Directory & Community" },
-  resources: { title: "Teaching Resources", subtitle: "Upload and organize downloadable guides, templates, and handbooks.", group: "Directory & Community" },
-  social: { title: "Social Media Integration", subtitle: "Connect channels, sync feeds, and moderate social posts.", group: "Directory & Community" },
-  users: { title: "Access & Roles", subtitle: "Manage accounts, editor/admin roles, and administrative audit logs.", group: "Administration" },
-  settings: { title: "Website Settings", subtitle: "Configure brand identity, public contact info, and SEO metadata.", group: "Administration" },
+  overview: { title: "Executive Dashboard", subtitle: "Real-time programme KPIs, school/district analytics charts, and recent operations.", group: "Overview" },
+  "resident-teachers": { title: "Residents & Applications", subtitle: "Review public applications, approve profiles, edit cohorts, and manage residents.", group: "People & Community" },
+  coordinators: { title: "Program Coordinators", subtitle: "Manage PTRP TTC coordinators, preview cards, and control portal access.", group: "People & Community" },
+  mentors: { title: "Program Mentors", subtitle: "Manage school mentors, specializations, visibility, and portal accounts.", group: "People & Community" },
+  stakeholders: { title: "Leadership & Stakeholders", subtitle: "Manage custom stakeholder categories, school heads, facilitators, and partners.", group: "People & Community" },
+  alumni: { title: "Alumni Directory", subtitle: "Standalone alumni records synced alongside graduated residents.", group: "People & Community" },
+  teachers: { title: "Teacher Applications", subtitle: "Review standalone educator applications.", group: "People & Community" },
+  schools: { title: "Model Schools", subtitle: "Manage TTC-partner model schools and interactive map pins.", group: "Program Management" },
+  cohorts: { title: "Residency Cohorts", subtitle: "Organize annual PTRP cohorts, TTC host campuses, dates, and intakes.", group: "Program Management" },
+  "resident-best-practices": { title: "Best Practices Review", subtitle: "Moderate, approve, and publish classroom educator innovations.", group: "Program Management" },
+  practices: { title: "Published Practices", subtitle: "Publish approved teaching guides and practice summaries.", group: "Program Management" },
+  mentorships: { title: "Mentorship Assignments", subtitle: "Pair mentors with resident teachers across demonstration model schools.", group: "Program Management" },
+  content: { title: "Pages & Sections", subtitle: "Visual section builder and publication overrides for public routes.", group: "Website Content" },
+  banners: { title: "Homepage & Page Banners", subtitle: "Manage hero photography, focal framing, alt text, and live preview overlays.", group: "Website Content" },
+  news: { title: "News & Announcements", subtitle: "Draft, preview, and publish official network articles and announcements.", group: "Website Content" },
+  gallery: { title: "Photo & Album Gallery", subtitle: "Curate approved albums, captions, and visual stories.", group: "Website Content" },
+  social: { title: "Videos & Social Feeds", subtitle: "Manage embedded videos, social channels, and synced posts.", group: "Website Content" },
+  resources: { title: "Teaching Resources", subtitle: "Upload and organize downloadable guides, templates, and handbooks.", group: "Website Content" },
+  partners: { title: "Programme Partners", subtitle: "Manage partner institutions, logos, roles, and links.", group: "Website Content" },
+  impact: { title: "Impact & Achievements", subtitle: "Manage verified programme milestones, statistics, and outcomes.", group: "Website Content" },
+  navigation: { title: "Navigation Menus", subtitle: "Organize top-level links and nested menu items.", group: "Website Content" },
+  "contact-messages": { title: "Contact Messages", subtitle: "Protected visitor and institutional correspondence with honest delivery telemetry.", group: "Communication" },
+  notifications: { title: "System Notifications", subtitle: "Registration alerts, form submissions, and publishing logs.", group: "Communication" },
+  uploads: { title: "Media Library", subtitle: "Multi-file batch uploads (>5 files), folders, focal points, and asset moderation.", group: "System" },
+  analytics: { title: "Reports & Analytics", subtitle: "Recorded route engagement and traffic trends across public pages.", group: "System" },
+  appearance: { title: "Appearance & Backgrounds", subtitle: "Configure multi-slide public hero carousels and admin glassmorphism page backgrounds.", group: "System" },
+  users: { title: "User Roles & Permissions", subtitle: "Manage portal accounts, coordinator/mentor/editor/admin roles, and security resets.", group: "System" },
+  settings: { title: "General Settings", subtitle: "Configure brand identity, public contact info, and SEO metadata.", group: "System" },
+  "audit-logs": { title: "Audit Logs", subtitle: "Inspect searchable administrative actions and CMS changes across modules.", group: "System" },
+  "form-submissions": { title: "A4 Form Archive", subtitle: "Review official submitted A4 forms, attachments, signatures, and export verified PDFs.", group: "System" },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -333,6 +349,17 @@ export default function AdminDashboard() {
   const [contentForm, setContentForm] = useState({ slug: "", title: "", summary: "", body: "", status: "draft" as "draft" | "published" });
   const [deleteContentTarget, setDeleteContentTarget] = useState<any | null>(null);
   const [uploadAlt, setUploadAlt] = useState("");
+  const [uploadFolder, setUploadFolder] = useState("general");
+  const [uploadAssignedPage, setUploadAssignedPage] = useState("");
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    OVERVIEW: true,
+    "PEOPLE & COMMUNITY": true,
+    "PROGRAM MANAGEMENT": false,
+    "WEBSITE CONTENT": false,
+    COMMUNICATION: false,
+    SYSTEM: false,
+  });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
@@ -394,6 +421,7 @@ export default function AdminDashboard() {
   const socialSyncLogs = useApiQuery<any[]>(queryKeys.adminSocialSyncLogs, "admin/social/sync-logs", isAdmin);
   const coordinators = useApiQuery<any[]>(queryKeys.adminCoordinators, "admin/coordinators", isAdmin);
   const mentors = useApiQuery<any[]>(queryKeys.adminMentors, "admin/mentors", isAdmin);
+  const cohorts = useApiQuery<any[]>(queryKeys.adminCohorts, "admin/cohorts", isAdmin);
   const residentTeachers = useQuery({
     queryKey: queryKeys.adminResidentTeachers,
     queryFn: () => apiRequest<any[]>("admin/resident-teachers"),
@@ -464,12 +492,17 @@ export default function AdminDashboard() {
   });
 
   const uploadMedia = useMutation({
-    mutationFn: (input: { filename: string; mimeType: string; size: number; base64: string; altText: string | null }) =>
-      apiRequest("admin/media/upload", { method: "POST", body: input }),
+    mutationFn: (input: {
+      filename: string;
+      mimeType: string;
+      size: number;
+      base64: string;
+      altText: string | null;
+      folder?: string;
+      title?: string | null;
+      assignedPage?: string | null;
+    }) => apiRequest("admin/media/upload", { method: "POST", body: input }),
     onSuccess: async () => {
-      toast.success("Upload added to the media library");
-      setUploadAlt("");
-      if (fileRef.current) fileRef.current.value = "";
       await invalidate(queryKeys.adminMedia);
       await invalidate(queryKeys.adminOverview);
     },
@@ -477,8 +510,19 @@ export default function AdminDashboard() {
   });
 
   const updateMedia = useMutation({
-    mutationFn: (input: { id: number; altText?: string | null; status?: "pending" | "approved" | "archived" }) =>
-      apiRequest(`admin/media/${input.id}`, { method: "PUT", body: { altText: input.altText, status: input.status } }),
+    mutationFn: (input: {
+      id: number;
+      altText?: string | null;
+      status?: "pending" | "approved" | "archived";
+      folder?: string;
+      title?: string | null;
+      caption?: string | null;
+      assignedPage?: string | null;
+      focalPoint?: string | null;
+    }) => {
+      const { id, ...body } = input;
+      return apiRequest(`admin/media/${id}`, { method: "PUT", body });
+    },
     onSuccess: async () => { toast.success("Media updated"); await invalidate(queryKeys.adminMedia); },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -574,6 +618,7 @@ export default function AdminDashboard() {
   const socialSyncLogRows = useMemo(() => socialSyncLogs.data ?? [], [socialSyncLogs.data]);
   const coordinatorRows = useMemo(() => coordinators.data ?? [], [coordinators.data]);
   const mentorRows = useMemo(() => mentors.data ?? [], [mentors.data]);
+  const cohortRows = useMemo(() => cohorts.data ?? [], [cohorts.data]);
   const residentTeacherRows = useMemo(() => residentTeachers.data ?? [], [residentTeachers.data]);
   const pendingResidentTeacherCount = residentTeacherRows.filter((row: any) => row.status === "pending").length;
   const unreadMessagesCount = (contactMessages.data ?? []).filter((m: any) => !m.readAt).length;
@@ -624,65 +669,104 @@ export default function AdminDashboard() {
     setTab("content");
   };
 
-  const uploadFile = async (file: File) => {
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Uploads are limited to 10 MB");
-      return;
+  const uploadFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    let uploadedCount = 0;
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`Skipped "${file.name}" (exceeds 10 MB limit)`);
+        continue;
+      }
+      setBatchProgress(`Uploading ${i + 1} of ${list.length}: ${file.name}`);
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        await uploadMedia.mutateAsync({
+          filename: file.name,
+          mimeType: file.type || "application/octet-stream",
+          size: file.size,
+          base64,
+          altText: uploadAlt || file.name.replace(/\.[^.]+$/, ""),
+          folder: uploadFolder || "general",
+          title: file.name.replace(/\.[^.]+$/, ""),
+          assignedPage: uploadAssignedPage || null,
+        });
+        uploadedCount++;
+      } catch {
+        // Error surfaced by mutation
+      }
     }
-    const base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-    uploadMedia.mutate({ filename: file.name, mimeType: file.type || "application/octet-stream", size: file.size, base64, altText: uploadAlt || null });
+    setBatchProgress(null);
+    setUploadAlt("");
+    if (fileRef.current) fileRef.current.value = "";
+    if (uploadedCount > 0) {
+      toast.success(`Uploaded ${uploadedCount} asset${uploadedCount === 1 ? "" : "s"} to Media Library`);
+    }
   };
 
   const navGroups: { group: string; items: { id: AdminTab; label: string; icon: any; badge?: number }[] }[] = [
     {
-      group: "Workspace",
+      group: "OVERVIEW",
+      items: [{ id: "overview", label: "Dashboard", icon: LayoutDashboard }],
+    },
+    {
+      group: "PEOPLE & COMMUNITY",
       items: [
-        { id: "overview", label: "Overview", icon: LayoutDashboard },
-        { id: "form-submissions", label: "A4 Submissions", icon: ClipboardCheck, badge: pendingSubmissionsCount },
-        { id: "contact-messages", label: "Messages Inbox", icon: Mail, badge: unreadMessagesCount },
-        { id: "notifications", label: "Notifications", icon: Bell, badge: unreadNotifsCount },
-        { id: "analytics", label: "Analytics", icon: BarChart3 },
+        { id: "resident-teachers", label: "Residents & Applications", icon: UsersRound, badge: pendingResidentTeacherCount },
+        { id: "coordinators", label: "Coordinators", icon: Building2 },
+        { id: "mentors", label: "Mentors", icon: UserRound },
+        { id: "stakeholders", label: "Stakeholders & Staff", icon: ShieldCheck },
+        { id: "alumni", label: "Alumni Directory", icon: GraduationCap },
+        { id: "teachers", label: "Teacher Applications", icon: GraduationCap },
       ],
     },
     {
-      group: "Content & Media",
+      group: "PROGRAM MANAGEMENT",
       items: [
-        { id: "content", label: "Pages & Content", icon: FileText },
-        { id: "banners", label: "Page Banners", icon: ImagePlus },
-        { id: "appearance", label: "Appearance & Slides", icon: Sparkles },
-        { id: "uploads", label: "Media Library", icon: UploadCloud },
+        { id: "schools", label: "Model Schools", icon: School },
+        { id: "cohorts", label: "Cohorts", icon: CalendarRange },
+        { id: "resident-best-practices", label: "Best Practices Review", icon: Briefcase },
+        { id: "practices", label: "Published Practices", icon: Archive },
+        { id: "mentorships", label: "Mentorships", icon: HeartHandshake },
+      ],
+    },
+    {
+      group: "WEBSITE CONTENT",
+      items: [
+        { id: "content", label: "Pages & Sections", icon: FileText },
+        { id: "banners", label: "Homepage & Banners", icon: ImagePlus },
+        { id: "news", label: "News & Announcements", icon: BookOpen },
+        { id: "gallery", label: "Gallery & Photos", icon: ImagePlus },
+        { id: "impact", label: "Impact & Outcomes", icon: Sparkles },
+        { id: "resources", label: "Resources", icon: BookOpen },
+        { id: "partners", label: "Partners", icon: Briefcase },
+        { id: "social", label: "Videos & Social", icon: Smartphone },
         { id: "navigation", label: "Navigation", icon: FileText },
       ],
     },
     {
-      group: "Directory & Community",
+      group: "COMMUNICATION",
       items: [
-        { id: "schools", label: "Model Schools", icon: School },
-        { id: "resident-teachers", label: "Resident Teachers", icon: UsersRound, badge: pendingResidentTeacherCount },
-        { id: "resident-best-practices", label: "Resident Practices", icon: Briefcase },
-        { id: "alumni", label: "Alumni", icon: GraduationCap },
-        { id: "teachers", label: "Teacher Apps", icon: GraduationCap },
-        { id: "coordinators", label: "Coordinators", icon: Building2 },
-        { id: "mentors", label: "Mentors", icon: UserRound },
-        { id: "news", label: "News & Events", icon: BookOpen },
-        { id: "gallery", label: "Gallery", icon: ImagePlus },
-        { id: "impact", label: "Impact & Outcomes", icon: Sparkles },
-        { id: "partners", label: "Partners", icon: Briefcase },
-        { id: "resources", label: "Resources", icon: BookOpen },
-        { id: "practices", label: "Best Practices", icon: Archive },
-        { id: "social", label: "Social Media", icon: Smartphone },
+        { id: "contact-messages", label: "Contact Messages", icon: Mail, badge: unreadMessagesCount },
+        { id: "notifications", label: "Notifications", icon: Bell, badge: unreadNotifsCount },
       ],
     },
     {
-      group: "Administration",
+      group: "SYSTEM",
       items: [
-        { id: "users", label: "Access & Roles", icon: UserCog },
-        { id: "settings", label: "Website Settings", icon: Building2 },
+        { id: "uploads", label: "Media Library", icon: UploadCloud },
+        { id: "analytics", label: "Reports & Analytics", icon: BarChart3 },
+        { id: "appearance", label: "Appearance & Backgrounds", icon: Sparkles },
+        { id: "users", label: "User Roles & Permissions", icon: UserCog },
+        { id: "settings", label: "General Settings", icon: Building2 },
+        { id: "audit-logs", label: "Audit Logs", icon: ClipboardCheck },
+        { id: "form-submissions", label: "A4 Form Archive", icon: ClipboardCheck, badge: pendingSubmissionsCount },
       ],
     },
   ];
@@ -699,6 +783,8 @@ export default function AdminDashboard() {
     uploads: canManageContent,
     navigation: canManageContent,
     schools: isAdmin,
+    cohorts: isAdmin,
+    mentorships: isAdmin,
     teachers: isAdmin,
     alumni: isAdmin,
     news: isAdmin,
@@ -710,10 +796,12 @@ export default function AdminDashboard() {
     social: isAdmin,
     coordinators: isAdmin,
     mentors: isAdmin,
+    stakeholders: isAdmin,
     "resident-teachers": isAdmin,
     "resident-best-practices": canManageContent,
     settings: isAdmin,
     users: isAdmin,
+    "audit-logs": isAdmin,
   };
 
   const quickMatchTabs = navGroups
@@ -721,6 +809,7 @@ export default function AdminDashboard() {
     .filter((item) => tabAccess[item.id] && (!navSearch.trim() || item.label.toLowerCase().includes(navSearch.toLowerCase())));
 
   const activeMeta = TAB_TITLES[tab];
+  const activeBackground = useMemo(() => resolveAdminBackground(tab, settingRows), [tab, settingRows]);
 
   return (
     <main className={`admin-app ${sidebarCollapsed ? "admin-sidebar-collapsed" : ""}`}>
@@ -756,41 +845,77 @@ export default function AdminDashboard() {
         </div>
 
         {!sidebarCollapsed && (
-          <div className="mx-1 mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-[11px] font-bold text-[#7dd3fc]">
-            <ShieldCheck className="size-4 shrink-0" />
-            <span className="truncate">
-              {isSuperAdmin ? "Super Administrator" : isAdmin ? "Administrator" : "Content Editor"}
-            </span>
+          <div className="mx-1 mt-3 space-y-2">
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-[11px] font-bold text-[#7dd3fc]">
+              <ShieldCheck className="size-4 shrink-0" />
+              <span className="truncate">
+                {isSuperAdmin ? "Super Administrator" : isAdmin ? "Administrator" : "Content Editor"}
+              </span>
+            </div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-slate-400" />
+              <input
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Quick jump module…"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.06] py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 focus:border-sky-400/60 focus:outline-none"
+              />
+            </div>
           </div>
         )}
 
-        <nav className="admin-nav mt-3" aria-label="Admin sections">
+        <nav className="admin-nav mt-2" aria-label="Admin sections">
           {navGroups.map((group) => {
-            const visibleItems = group.items.filter((item) => tabAccess[item.id]);
+            const visibleItems = group.items.filter(
+              (item) =>
+                tabAccess[item.id] &&
+                (!navSearch.trim() || item.label.toLowerCase().includes(navSearch.trim().toLowerCase())),
+            );
             if (visibleItems.length === 0) return null;
+            const hasActiveChild = visibleItems.some((item) => item.id === tab);
+            const isOpen =
+              Boolean(navSearch.trim()) ||
+              group.group === "OVERVIEW" ||
+              hasActiveChild ||
+              Boolean(expandedGroups[group.group]);
+
             return (
               <div key={group.group}>
-                {!sidebarCollapsed && <div className="admin-nav-group-label">{group.group}</div>}
-                {visibleItems.map((item) => (
+                {!sidebarCollapsed && (
                   <button
-                    key={item.id}
                     type="button"
-                    title={item.label}
-                    className={tab === item.id ? "admin-nav-active" : ""}
-                    onClick={() => {
-                      setTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
+                    onClick={() =>
+                      setExpandedGroups((prev) => ({ ...prev, [group.group]: !isOpen }))
+                    }
+                    className="admin-nav-group-toggle"
                   >
-                    <item.icon className="size-4 shrink-0" />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                    {!sidebarCollapsed && (item.badge ?? 0) > 0 && (
-                      <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b2347]">
-                        {item.badge}
-                      </span>
-                    )}
+                    <span>{group.group}</span>
+                    <ChevronDown
+                      className={`size-3.5 transition-transform duration-200 ${isOpen ? "rotate-0" : "-rotate-90"}`}
+                    />
                   </button>
-                ))}
+                )}
+                {(sidebarCollapsed || isOpen) &&
+                  visibleItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={item.label}
+                      className={tab === item.id ? "admin-nav-active" : ""}
+                      onClick={() => {
+                        setTab(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                    >
+                      <item.icon className="size-4 shrink-0" />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      {!sidebarCollapsed && (item.badge ?? 0) > 0 && (
+                        <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#0b2347]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
               </div>
             );
           })}
@@ -810,6 +935,20 @@ export default function AdminDashboard() {
 
       {/* Main Content Workspace */}
       <section className="admin-main">
+        {/* Per-Page Glassmorphism Photo Backdrop */}
+        <div className="admin-bg-layer no-print" aria-hidden="true">
+          <PublicImage
+            src={activeBackground.activeImage}
+            alt={activeBackground.label}
+            className="admin-bg-image"
+          />
+        </div>
+        <div
+          className="admin-bg-scrim no-print"
+          aria-hidden="true"
+          style={{ background: activeBackground.overlayGradient }}
+        />
+
         {/* Translucent Enterprise Top Bar */}
         <header className="admin-topbar no-print">
           <div className="flex items-center gap-3">
@@ -996,15 +1135,7 @@ export default function AdminDashboard() {
 
         {/* Route Active Panel */}
         {tab === "overview" && (
-          <OverviewPanel
-            stats={overview.data}
-            recentUpdates={recentUpdates.data ?? []}
-            messages={(contactMessages.data ?? []).slice(0, 4)}
-            unreadMessagesCount={unreadMessagesCount}
-            mediaRows={mediaRows}
-            onNavigate={setTab}
-            onSeedHome={openEditor}
-          />
+          <AdminDashboardCharts onNavigate={setTab} userName={user?.name ?? undefined} />
         )}
         {tab === "form-submissions" && tabAccess["form-submissions"] && <AdminFormSubmissionsPanel />}
         {tab === "content" && (
@@ -1038,9 +1169,14 @@ export default function AdminDashboard() {
             rows={mediaRows}
             altText={uploadAlt}
             setAltText={setUploadAlt}
+            folder={uploadFolder}
+            setFolder={setUploadFolder}
+            assignedPage={uploadAssignedPage}
+            setAssignedPage={setUploadAssignedPage}
+            batchProgress={batchProgress}
             fileRef={fileRef}
-            onFile={uploadFile}
-            uploading={uploadMedia.isPending}
+            onFiles={uploadFiles}
+            uploading={uploadMedia.isPending || Boolean(batchProgress)}
             onUpdateMedia={(input: any) => updateMedia.mutate(input)}
             onDeleteMedia={(id: number) => deleteMedia.mutate(id)}
             canDelete={isAdmin}
@@ -1155,6 +1291,17 @@ export default function AdminDashboard() {
         {tab === "resources" && <ResourcesManager />}
         {tab === "coordinators" && <TeamManager rows={coordinatorRows} role="coordinator" onDelete={(id: number) => deleteCoordinator.mutate(id)} onRefresh={() => invalidate(queryKeys.adminCoordinators)} />}
         {tab === "mentors" && <TeamManager rows={mentorRows} role="mentor" onDelete={(id: number) => deleteMentor.mutate(id)} onRefresh={() => invalidate(queryKeys.adminMentors)} />}
+        {tab === "stakeholders" && <StakeholdersManager />}
+        {tab === "cohorts" && <CohortsManager />}
+        {tab === "mentorships" && (
+          <MentorshipsManager
+            mentors={mentorRows}
+            residents={residentTeacherRows}
+            cohorts={cohortRows}
+            schools={schoolRows}
+          />
+        )}
+        {tab === "audit-logs" && <AuditLogsPanel />}
         {tab === "resident-teachers" && <AdminResidentApplicationsPanel />}
         {tab === "resident-best-practices" && <AdminBestPracticesModerationPanel />}
         {tab === "navigation" && <NavigationManager rows={navigationRows} onSave={saveNavigation.mutate} onDelete={(id: number) => deleteNavigation.mutate(id)} saving={saveNavigation.isPending} />}
@@ -2282,14 +2429,43 @@ function BannerManager({
 /* Media Library Manager (Grid / List View + Alt Text & Approval Controls)    */
 /* -------------------------------------------------------------------------- */
 
-function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, onUpdateMedia, onDeleteMedia, canDelete }: any) {
+function UploadManager({
+  rows,
+  altText,
+  setAltText,
+  folder,
+  setFolder,
+  assignedPage,
+  setAssignedPage,
+  batchProgress,
+  fileRef,
+  onFiles,
+  uploading,
+  onUpdateMedia,
+  onDeleteMedia,
+  canDelete,
+}: any) {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [statusFilter, setStatusFilter] = useState<"all" | "approved" | "pending" | "archived">("all");
-  const [editingAltId, setEditingAltId] = useState<number | null>(null);
-  const [editingAltVal, setEditingAltVal] = useState("");
+  const [folderFilter, setFolderFilter] = useState("all");
+  const [editingMediaId, setEditingMediaId] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState({
+    altText: "",
+    folder: "general",
+    title: "",
+    caption: "",
+    assignedPage: "",
+    focalPoint: "center center",
+  });
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
-  const filtered = rows.filter((r: any) => statusFilter === "all" || r.status === statusFilter);
+  const folders = ["general", "residents", "schools", "events", "best_practices", "banners", "stakeholders"];
+
+  const filtered = rows.filter(
+    (r: any) =>
+      (statusFilter === "all" || r.status === statusFilter) &&
+      (folderFilter === "all" || (r.folder || "general") === folderFilter),
+  );
 
   return (
     <div className="admin-content">
@@ -2306,20 +2482,58 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
       />
       <section className="admin-panel upload-panel">
         <div>
-          <p className="eyebrow text-[#0284c7]">Managed Storage</p>
-          <h3>Upload Approved Media Asset</h3>
-          <p className="admin-muted mt-1">Images, MP4/WebM video, PDF, Word, PowerPoint, and text files up to 10 MB.</p>
+          <p className="eyebrow text-[#0284c7]">Batch Media Uploader (&gt;5 Images Supported)</p>
+          <h3>Upload Multi-File Assets to Managed Storage</h3>
+          <p className="admin-muted mt-1">
+            Select multiple images at once (5, 10+ files queued sequentially) or videos/PDF/Word/PowerPoint files up to 10 MB each.
+          </p>
         </div>
-        <div className="upload-controls">
-          <label>
-            Accessibility Alt Text
-            <input value={altText} onChange={(e) => setAltText(e.target.value)} placeholder="Describe the image or document" />
-          </label>
+        <div className="upload-controls space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label>
+              Default Folder / Category
+              <select
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold"
+              >
+                {folders.map((f) => (
+                  <option key={f} value={f}>
+                    {f.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Assigned Website Page (optional)
+              <input
+                value={assignedPage}
+                onChange={(e) => setAssignedPage(e.target.value)}
+                placeholder="e.g. home, team, gallery"
+              />
+            </label>
+            <label>
+              Accessibility Alt Text
+              <input
+                value={altText}
+                onChange={(e) => setAltText(e.target.value)}
+                placeholder="Describe uploaded assets"
+              />
+            </label>
+          </div>
+
           <label className="upload-drop">
             <UploadCloud className="size-7 text-[#0284c7]" />
-            <strong>{uploading ? "Uploading securely…" : "Choose or Drop File"}</strong>
-            <small>MIME type and byte size validated before storage</small>
-            <input ref={fileRef} type="file" accept="image/*,video/mp4,video/webm,application/pdf,.doc,.docx,.ppt,.pptx,.txt" disabled={uploading} onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            <strong>{batchProgress || (uploading ? "Uploading batch securely…" : "Choose or Drop Multiple Files (5+ Images)")}</strong>
+            <small>MIME type and byte size validated before storage · Hover any card to view uncropped photo</small>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept="image/*,video/mp4,video/webm,application/pdf,.doc,.docx,.ppt,.pptx,.txt"
+              disabled={uploading}
+              onChange={(e) => e.target.files?.length && onFiles(e.target.files)}
+            />
           </label>
         </div>
       </section>
@@ -2331,6 +2545,18 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
             <h3>{filtered.length} asset(s)</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={folderFilter}
+              onChange={(e) => setFolderFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All Folders</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f.replace("_", " ")}
+                </option>
+              ))}
+            </select>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
@@ -2357,9 +2583,17 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
         ) : viewMode === "grid" ? (
           <div className="admin-media-grid">
             {filtered.map((row: any) => (
-              <article className="admin-media-card" key={row.id}>
+              <article className="admin-media-card overflow-visible" key={row.id}>
                 {row.mimeType?.startsWith("image/") ? (
-                  <PublicImage src={row.url} alt={row.altText || row.filename} className="h-[150px] w-full object-cover" />
+                  <div className="p-2 pb-0">
+                    <HoverPreviewImage
+                      src={row.url}
+                      alt={row.altText || row.title || row.filename}
+                      aspectClassName="aspect-[16/10]"
+                      objectPosition={row.focalPoint || "center center"}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
                 ) : (
                   <div className="admin-media-file">
                     <FileText className="size-7" />
@@ -2367,29 +2601,102 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
                   </div>
                 )}
                 <div className="admin-media-meta">
-                  <strong title={row.filename}>{row.filename}</strong>
-                  <span>{Math.round(row.size / 1024)} KB · {row.status}</span>
-                  {editingAltId === row.id ? (
-                    <div className="flex gap-1 pt-1">
-                      <input value={editingAltVal} onChange={(e) => setEditingAltVal(e.target.value)} className="w-full rounded border px-1.5 py-0.5 text-[11px]" placeholder="Alt text" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onUpdateMedia({ id: row.id, altText: editingAltVal });
-                          setEditingAltId(null);
-                        }}
-                        className="rounded bg-[#0284c7] px-2 text-[10px] font-bold text-white"
-                      >
-                        Save
-                      </button>
+                  <div className="flex items-center justify-between gap-1">
+                    <strong title={row.filename}>{row.title || row.filename}</strong>
+                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-[#0284c7]">
+                      {row.folder || "general"}
+                    </span>
+                  </div>
+                  <span>{Math.round(row.size / 1024)} KB · {row.status}{row.assignedPage ? ` · /${row.assignedPage}` : ""}</span>
+                  {editingMediaId === row.id ? (
+                    <div className="mt-2 space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                      <input
+                        value={editDraft.title}
+                        onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
+                        className="w-full rounded border px-2 py-1 text-[11px]"
+                        placeholder="Title"
+                      />
+                      <input
+                        value={editDraft.altText}
+                        onChange={(e) => setEditDraft({ ...editDraft, altText: e.target.value })}
+                        className="w-full rounded border px-2 py-1 text-[11px]"
+                        placeholder="Alt text"
+                      />
+                      <input
+                        value={editDraft.caption}
+                        onChange={(e) => setEditDraft({ ...editDraft, caption: e.target.value })}
+                        className="w-full rounded border px-2 py-1 text-[11px]"
+                        placeholder="Caption"
+                      />
+                      <div className="grid grid-cols-2 gap-1">
+                        <select
+                          value={editDraft.folder}
+                          onChange={(e) => setEditDraft({ ...editDraft, folder: e.target.value })}
+                          className="rounded border bg-white px-1.5 py-1 text-[10px]"
+                        >
+                          {folders.map((f) => (
+                            <option key={f} value={f}>{f}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={editDraft.focalPoint}
+                          onChange={(e) => setEditDraft({ ...editDraft, focalPoint: e.target.value })}
+                          className="rounded border bg-white px-1.5 py-1 text-[10px]"
+                        >
+                          <option value="center center">Center</option>
+                          <option value="center 20%">Top / Faces</option>
+                          <option value="center bottom">Bottom</option>
+                        </select>
+                      </div>
+                      <input
+                        value={editDraft.assignedPage}
+                        onChange={(e) => setEditDraft({ ...editDraft, assignedPage: e.target.value })}
+                        className="w-full rounded border px-2 py-1 text-[11px]"
+                        placeholder="Assigned page slug"
+                      />
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateMedia({ id: row.id, ...editDraft });
+                            setEditingMediaId(null);
+                          }}
+                          className="rounded bg-[#0284c7] px-2.5 py-1 text-[10px] font-bold text-white"
+                        >
+                          Save Metadata
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingMediaId(null)}
+                          className="rounded border px-2 py-1 text-[10px] font-semibold text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   ) : (
-                    <p className="truncate text-[11px] text-slate-500">{row.altText || "No alt text"}</p>
+                    <p className="truncate text-[11px] text-slate-500">{row.caption || row.altText || "No alt text"}</p>
                   )}
                   <div className="admin-media-actions flex flex-wrap gap-2 pt-1 text-[11px] font-bold">
                     <a href={resolveMediaUrl(row.url) || row.url} target="_blank" rel="noreferrer" className="text-[#0284c7] hover:underline">Open</a>
                     <button type="button" onClick={() => { navigator.clipboard?.writeText(row.url); toast.success("URL copied"); }} className="text-slate-600 hover:text-[#0b2347]">Copy URL</button>
-                    <button type="button" onClick={() => { setEditingAltId(row.id); setEditingAltVal(row.altText || ""); }} className="text-slate-600 hover:text-[#0b2347]">Alt</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMediaId(row.id);
+                        setEditDraft({
+                          altText: row.altText || "",
+                          folder: row.folder || "general",
+                          title: row.title || "",
+                          caption: row.caption || "",
+                          assignedPage: row.assignedPage || "",
+                          focalPoint: row.focalPoint || "center center",
+                        });
+                      }}
+                      className="text-slate-600 hover:text-[#0b2347]"
+                    >
+                      Edit Meta
+                    </button>
                     {row.status !== "approved" && (
                       <button type="button" onClick={() => onUpdateMedia({ id: row.id, status: "approved" })} className="text-emerald-700">Approve</button>
                     )}
@@ -2410,7 +2717,8 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
               <thead>
                 <tr>
                   <th>File</th>
-                  <th>Alt Text</th>
+                  <th>Folder</th>
+                  <th>Alt / Caption</th>
                   <th>Size</th>
                   <th>Status</th>
                   <th />
@@ -2419,8 +2727,9 @@ function UploadManager({ rows, altText, setAltText, fileRef, onFile, uploading, 
               <tbody>
                 {filtered.map((row: any) => (
                   <tr key={row.id}>
-                    <td><strong>{row.filename}</strong><span>{row.mimeType}</span></td>
-                    <td>{row.altText || "—"}</td>
+                    <td><strong>{row.title || row.filename}</strong><span>{row.mimeType}</span></td>
+                    <td><span className="admin-status admin-status-info">{row.folder || "general"}</span></td>
+                    <td>{row.caption || row.altText || "—"}</td>
                     <td>{Math.round(row.size / 1024)} KB</td>
                     <td><span className={`admin-status ${row.status === "approved" ? "admin-status-published" : "admin-status-draft"}`}>{row.status}</span></td>
                     <td className="admin-row-actions">
@@ -2579,6 +2888,8 @@ function UsersManager({ rows, stats, logs, canManageSuperAdmins, onRole, onSetSt
                   onChange={(v) => setAddForm({ ...addForm, role: v as UserRole })}
                   options={[
                     { value: "user", label: "User / Member" },
+                    { value: "coordinator", label: "Programme Coordinator" },
+                    { value: "mentor", label: "Programme Mentor" },
                     { value: "editor", label: "Program Editor" },
                     { value: "admin", label: "Administrator" },
                     ...(canManageSuperAdmins ? [{ value: "super_admin", label: "Super Administrator" }] : []),
@@ -2646,6 +2957,8 @@ function UsersManager({ rows, stats, logs, canManageSuperAdmins, onRole, onSetSt
                   onChange={(v) => setEditForm({ ...editForm, role: v as UserRole })}
                   options={[
                     { value: "user", label: "User / Member" },
+                    { value: "coordinator", label: "Programme Coordinator" },
+                    { value: "mentor", label: "Programme Mentor" },
                     { value: "editor", label: "Program Editor" },
                     { value: "admin", label: "Administrator" },
                     ...(canManageSuperAdmins ? [{ value: "super_admin", label: "Super Administrator" }] : []),
@@ -2717,6 +3030,8 @@ function UsersManager({ rows, stats, logs, canManageSuperAdmins, onRole, onSetSt
             <option value="super_admin">Super Admin</option>
             <option value="admin">Admin</option>
             <option value="editor">Editor</option>
+            <option value="coordinator">Coordinator</option>
+            <option value="mentor">Mentor</option>
             <option value="user">User</option>
           </select>
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold">
@@ -2801,6 +3116,6 @@ function UsersManager({ rows, stats, logs, canManageSuperAdmins, onRole, onSetSt
 
 function isAdminRoleBadge(role: string): string {
   if (role === "super_admin" || role === "admin") return "admin-status-published";
-  if (role === "editor") return "admin-status-info";
+  if (role === "editor" || role === "coordinator" || role === "mentor") return "admin-status-info";
   return "admin-status-draft";
 }

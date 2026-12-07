@@ -1098,16 +1098,13 @@ textarea:focus-visible {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
-  background:
-    radial-gradient(circle at 100% 0%, rgba(0, 152, 217, 0.07), transparent 36%),
-    radial-gradient(circle at 0% 100%, rgba(20, 184, 166, 0.06), transparent 36%),
-    #f1f5f9;
+  background: #071733;
   color: #0f172a;
   transition: grid-template-columns 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-app.admin-sidebar-collapsed {
-  grid-template-columns: 80px minmax(0, 1fr);
+  grid-template-columns: 78px minmax(0, 1fr);
 }
 
 .admin-sidebar {
@@ -1116,13 +1113,36 @@ textarea:focus-visible {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, #06142e 0%, #091e40 55%, #071733 100%);
-  padding: 20px 14px 16px;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(185deg, rgba(6, 20, 46, 0.94) 0%, rgba(9, 30, 64, 0.92) 55%, rgba(7, 23, 51, 0.96) 100%);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  padding: 18px 12px 16px;
   color: #ffffff;
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 45;
+}
+
+.admin-nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 13px 10px 6px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.8);
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.admin-nav-group-toggle:hover {
+  color: #7dd3fc;
 }
 
 .admin-brand {
@@ -1254,9 +1274,40 @@ textarea:focus-visible {
 }
 
 .admin-main {
+  position: relative;
   min-width: 0;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #e9f1f8;
+  isolation: isolate;
+}
+
+.admin-bg-layer {
+  position: fixed;
+  inset: 0 0 0 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.admin-bg-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  filter: saturate(1.06) contrast(1.02);
+  transform: scale(1.02);
+  transition: opacity 0.45s ease;
+}
+
+.admin-bg-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .admin-topbar {
@@ -1267,11 +1318,12 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
   padding: 12px clamp(16px, 3vw, 36px);
+  box-shadow: 0 4px 20px -10px rgba(7, 25, 53, 0.18);
 }
 
 .admin-header {
@@ -1279,13 +1331,20 @@ textarea:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 24px clamp(16px, 3vw, 36px) 8px;
+  margin: 18px clamp(16px, 3vw, 36px) 2px;
+  padding: 20px 24px;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 12px 32px -12px rgba(7, 25, 53, 0.18);
 }
 
 .admin-header h1 {
   margin: 4px 0 6px;
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 2.4vw, 2.05rem);
+  font-size: clamp(1.45rem, 2.3vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.15;
@@ -1294,7 +1353,7 @@ textarea:focus-visible {
 
 .admin-header p:not(.eyebrow) {
   margin: 0;
-  color: #64748b;
+  color: #475569;
   font-size: 0.84rem;
   line-height: 1.55;
 }
@@ -1313,10 +1372,12 @@ textarea:focus-visible {
 
 .admin-stat,
 .admin-panel {
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 4px 20px -6px rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 1.15rem;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 14px 36px -14px rgba(7, 25, 53, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
 .admin-stat {
@@ -1337,7 +1398,7 @@ textarea:focus-visible {
 }
 
 .admin-stat span {
-  color: #64748b;
+  color: #475569;
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -1346,13 +1407,15 @@ textarea:focus-visible {
   display: grid;
   gap: 8px;
   min-width: 0;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 1rem;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  border-radius: 1.15rem;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86) 0%, rgba(244, 249, 255, 0.76) 100%);
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
   padding: 18px;
   color: #0b2347;
   text-align: left;
-  box-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 10px 28px -10px rgba(7, 25, 53, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   cursor: pointer;
 }

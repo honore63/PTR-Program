@@ -31,6 +31,8 @@ import {
   type PageAppearanceConfig,
 } from "./appearanceHelpers";
 import { PAGE_HERO_CARDS } from "./pageHeroCards";
+import { ADMIN_PAGE_BACKGROUNDS, resolveAdminBackground } from "./adminBackgrounds";
+import { HoverPreviewImage } from "./HoverPreviewImage";
 
 const APPEARANCE_PAGES = [
   { slug: "home", label: "Homepage" },
@@ -51,6 +53,9 @@ const APPEARANCE_PAGES = [
 
 export function WebsiteAppearanceManager() {
   const queryClient = useQueryClient();
+  const [studioMode, setStudioMode] = useState<"public" | "admin_bg">("public");
+  const [selectedAdminTab, setSelectedAdminTab] = useState("overview");
+  const [adminBgInput, setAdminBgInput] = useState("");
   const [selectedSlug, setSelectedSlug] = useState("home");
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
@@ -69,6 +74,28 @@ export function WebsiteAppearanceManager() {
 
   const slidesQuery = useApiQuery<any[]>(queryKeys.adminSlides, "admin/slides");
   const appearanceQuery = useApiQuery<any[]>(queryKeys.adminAppearance, "admin/appearance");
+  const settingsQuery = useApiQuery<any[]>(queryKeys.adminSettings, "admin/settings");
+
+  const settingsRows = settingsQuery.data ?? [];
+  const activeAdminBg = useMemo(
+    () => resolveAdminBackground(selectedAdminTab, settingsRows),
+    [selectedAdminTab, settingsRows],
+  );
+
+  useEffect(() => {
+    const customRow = settingsRows.find((r: any) => r.settingKey === `admin.bg.${selectedAdminTab}`);
+    setAdminBgInput(customRow?.settingValue ?? "");
+  }, [selectedAdminTab, settingsRows]);
+
+  const saveAdminBgMutation = useMutation({
+    mutationFn: ({ tabKey, value }: { tabKey: string; value: string }) =>
+      apiRequest("admin/settings", { method: "POST", body: { settingKey: `admin.bg.${tabKey}`, settingValue: value } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminSettings });
+      toast.success("Admin portal background updated.");
+    },
+    onError: (err: any) => toast.error(err?.message || "Failed to update admin background."),
+  });
 
   const pageSlides = useMemo(
     () =>
@@ -221,6 +248,169 @@ export function WebsiteAppearanceManager() {
         }}
       />
 
+      {/* Mode Switcher */}
+      <section className="admin-panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow text-[#0284c7]">Appearance Studio</p>
+            <h3 className="font-display text-base font-extrabold text-[#0b2347]">
+              Public Themes &amp; Admin Glassmorphism Backgrounds
+            </h3>
+          </div>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setStudioMode("public")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                studioMode === "public" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"
+              }`}
+            >
+              Public Hero Slideshows
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode("admin_bg")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                studioMode === "admin_bg" ? "bg-white text-[#0284c7] shadow-xs" : "text-slate-600"
+              }`}
+            >
+              Admin Page Backgrounds ({Object.keys(ADMIN_PAGE_BACKGROUNDS).length})
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {studioMode === "admin_bg" ? (
+        <div className="space-y-4">
+          <section className="admin-panel p-5">
+            <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+              <div className="space-y-4">
+                <div>
+                  <p className="eyebrow text-[#0284c7]">Customize Admin Module Backdrop</p>
+                  <h4 className="font-display text-lg font-extrabold text-[#0b2347]">
+                    {activeAdminBg.label} ({activeAdminBg.group})
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-600">{activeAdminBg.caption}</p>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">Target Admin Page</label>
+                  <select
+                    value={selectedAdminTab}
+                    onChange={(e) => setSelectedAdminTab(e.target.value)}
+                    className="a4-input mt-0 w-full"
+                  >
+                    {Object.values(ADMIN_PAGE_BACKGROUNDS).map((entry) => (
+                      <option key={entry.tab} value={entry.tab}>
+                        {entry.group} — {entry.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <MediaUploadField
+                  label="Custom Background Photograph (upload or pick from Media Library)"
+                  value={adminBgInput}
+                  onChange={setAdminBgInput}
+                  placeholder={activeAdminBg.defaultImage}
+                  defaultAltText={`${activeAdminBg.label} admin backdrop`}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={saveAdminBgMutation.isPending}
+                    onClick={() => saveAdminBgMutation.mutate({ tabKey: selectedAdminTab, value: adminBgInput.trim() })}
+                    className="button-primary text-xs"
+                  >
+                    {saveAdminBgMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
+                    <span>Save Background Image</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saveAdminBgMutation.isPending}
+                    onClick={() => {
+                      setAdminBgInput("");
+                      saveAdminBgMutation.mutate({ tabKey: selectedAdminTab, value: "" });
+                    }}
+                    className="button-secondary text-xs"
+                  >
+                    Reset to Default Photo
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Live Glassmorphism Backdrop Preview
+                </p>
+                <div className="relative h-64 overflow-hidden rounded-2xl border border-slate-200 shadow-lg">
+                  <PublicImage
+                    src={adminBgInput.trim() || activeAdminBg.activeImage}
+                    alt={activeAdminBg.label}
+                    className="h-full w-full object-cover"
+                  />
+                  <div
+                    className="absolute inset-0 flex flex-col justify-between p-5"
+                    style={{ background: activeAdminBg.overlayGradient }}
+                  >
+                    <span className="inline-flex w-fit rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white backdrop-blur-md">
+                      {activeAdminBg.group}
+                    </span>
+                    <div className="rounded-2xl border border-white/40 bg-white/80 p-4 shadow-xl backdrop-blur-xl">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[#0284c7]">
+                        Glass Panel Preview
+                      </p>
+                      <p className="font-display text-base font-extrabold text-[#0b2347]">{activeAdminBg.label}</p>
+                      <p className="text-xs text-slate-600">
+                        High-contrast readability preserved over live PTRP photography.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="admin-panel p-5">
+            <h4 className="font-display mb-3 text-base font-extrabold text-[#0b2347]">
+              All Admin Page Background Assignments
+            </h4>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.values(ADMIN_PAGE_BACKGROUNDS).map((entry) => {
+                const resolved = resolveAdminBackground(entry.tab, settingsRows);
+                const isCustom = resolved.activeImage !== entry.defaultImage;
+                return (
+                  <button
+                    key={entry.tab}
+                    type="button"
+                    onClick={() => setSelectedAdminTab(entry.tab)}
+                    className={`rounded-2xl border p-2.5 text-left transition ${
+                      selectedAdminTab === entry.tab
+                        ? "border-[#0284c7] bg-sky-50/70 shadow-sm"
+                        : "border-slate-200 bg-white hover:border-sky-300"
+                    }`}
+                  >
+                    <HoverPreviewImage
+                      src={resolved.activeImage}
+                      alt={entry.label}
+                      aspectClassName="aspect-[16/9]"
+                      className="h-full w-full rounded-xl object-cover"
+                    />
+                    <div className="mt-2 flex items-center justify-between gap-1">
+                      <p className="truncate text-xs font-extrabold text-[#0b2347]">{entry.label}</p>
+                      {isCustom && (
+                        <span className="rounded-full bg-[#0284c7] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          Custom
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-slate-500">{entry.group}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <>
       {/* Page Selector & Live Preview Studio */}
       <section className="admin-panel">
         <div className="admin-panel-heading">
@@ -600,6 +790,8 @@ export function WebsiteAppearanceManager() {
           )}
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }

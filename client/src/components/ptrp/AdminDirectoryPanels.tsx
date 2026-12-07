@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
   Pencil,
   Plus,
   Search,
@@ -11,6 +14,8 @@ import {
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api";
 import { residentTeacherPhotoUrl } from "@/data/ptrp";
+import { AdminPreviewModal, type AdminPreviewPayload } from "./AdminPreviewModal";
+import { AccountLinkModal, type LinkableProfileRef } from "./AdminPeopleHub";
 import { ConfirmDialog } from "./DesignSystem";
 import { MediaUploadField } from "./MediaUploadField";
 import { PublicImage } from "./PublicImage";
@@ -1761,12 +1766,18 @@ export function TeamManager({
   const [form, setForm] = useState(() => ({
     id: 0,
     fullName: "",
+    position: role === "coordinator" ? "Programme Coordinator" : "School Mentor",
     organization: role === "coordinator" ? "TTC De La Salle Byumba" : "De La Salle",
+    district: "",
+    schoolName: "",
     email: "",
     phone: "",
     photoUrl: "",
     bio: "",
     responsibilities: "",
+    expertise: "",
+    achievements: "",
+    appointmentPeriod: "",
     displayOrder: 0,
     isVisible: true,
     status: role === "coordinator" ? "published" : "draft",
@@ -1775,7 +1786,11 @@ export function TeamManager({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
-  const organizations = role === "coordinator" ? ["TTC De La Salle Byumba", "SAVE"] : ["De La Salle", "SAVE"];
+  const [previewItem, setPreviewItem] = useState<AdminPreviewPayload | null>(null);
+  const [linkTarget, setLinkTarget] = useState<LinkableProfileRef | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const organizations = role === "coordinator" ? ["TTC De La Salle Byumba", "TTC Save", "SAVE", "PTRP Secretariat"] : ["De La Salle", "TTC Save", "SAVE", "Model School"];
 
   const uploadPhoto = async (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -1836,12 +1851,18 @@ export function TeamManager({
       setForm({
         id: 0,
         fullName: "",
+        position: role === "coordinator" ? "Programme Coordinator" : "School Mentor",
         organization: role === "coordinator" ? "TTC De La Salle Byumba" : "De La Salle",
+        district: "",
+        schoolName: "",
         email: "",
         phone: "",
         photoUrl: "",
         bio: "",
         responsibilities: "",
+        expertise: "",
+        achievements: "",
+        appointmentPeriod: "",
         displayOrder: 0,
         isVisible: true,
         status: role === "coordinator" ? "published" : "draft",
@@ -1854,8 +1875,38 @@ export function TeamManager({
     }
   };
 
+  const toggleStatus = async (row: any, nextStatus: string) => {
+    try {
+      await apiRequest(`${role === "coordinator" ? "admin/coordinators" : "admin/mentors"}/${row.id}/status`, {
+        method: "PATCH",
+        body: { status: nextStatus },
+      });
+      toast.success(`Profile marked as ${nextStatus}`);
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update status.");
+    }
+  };
+
+  const filteredRows = rows.filter((row: any) => {
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      `${row.fullName} ${row.organization ?? ""} ${row.district ?? ""} ${row.schoolName ?? ""}`
+        .toLowerCase()
+        .includes(q);
+    const matchesStatus = statusFilter === "all" || row.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
   return (
     <div className="admin-content">
+      <AdminPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} />
+      <AccountLinkModal
+        target={linkTarget}
+        onClose={() => setLinkTarget(null)}
+        onCompleted={onRefresh}
+      />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={`Delete ${role} profile?`}
@@ -1879,12 +1930,18 @@ export function TeamManager({
           setForm({
             id: 0,
             fullName: "",
+            position: role === "coordinator" ? "Programme Coordinator" : "School Mentor",
             organization: role === "coordinator" ? "TTC De La Salle Byumba" : "De La Salle",
+            district: "",
+            schoolName: "",
             email: "",
             phone: "",
             photoUrl: "",
             bio: "",
             responsibilities: "",
+            expertise: "",
+            achievements: "",
+            appointmentPeriod: "",
             displayOrder: 0,
             isVisible: true,
             status: role === "coordinator" ? "published" : "draft",
@@ -1914,13 +1971,16 @@ export function TeamManager({
         <A4Section number={1} title="Personal & Institutional Particulars">
           <A4FieldGrid columns={2}>
             <A4Input label="Full Name" required value={form.fullName} onChange={(v) => setForm({ ...form, fullName: v })} placeholder="Full name" />
-            <A4Input label="Role Title" value={role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor"} onChange={() => {}} disabled />
+            <A4Input label="Position / Title" value={form.position} onChange={(v) => setForm({ ...form, position: v })} placeholder={role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor"} />
             <A4Select
-              label="Organization"
+              label="Organization / TTC"
               value={form.organization}
               onChange={(v) => setForm({ ...form, organization: v })}
               options={organizations.map((org) => ({ value: org, label: org }))}
             />
+            <A4Input label="District" value={form.district} onChange={(v) => setForm({ ...form, district: v })} placeholder="e.g. Gicumbi, Gisagara" />
+            <A4Input label="Assigned Model School" value={form.schoolName} onChange={(v) => setForm({ ...form, schoolName: v })} placeholder="Optional model school name" />
+            <A4Input label="Appointment Period" value={form.appointmentPeriod} onChange={(v) => setForm({ ...form, appointmentPeriod: v })} placeholder="e.g. 2023 – Present" />
             <A4Input label="Email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="name@domain.rw" />
             <A4Input label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+250 7XX XXX XXX" />
             <MediaUploadField
@@ -1954,6 +2014,8 @@ export function TeamManager({
             </div>
             <A4Textarea label="Biography" value={form.bio} onChange={(v) => setForm({ ...form, bio: v })} rows={3} />
             <A4Textarea label="Responsibilities" value={form.responsibilities} onChange={(v) => setForm({ ...form, responsibilities: v })} rows={2} />
+            <A4Input label="Areas of Expertise" value={form.expertise} onChange={(v) => setForm({ ...form, expertise: v })} placeholder="Mentoring, Literacy, Pedagogy" />
+            <A4Textarea label="Key Achievements" value={form.achievements} onChange={(v) => setForm({ ...form, achievements: v })} rows={2} />
             <A4Input
               label="Display Order"
               type="number"
@@ -1961,12 +2023,16 @@ export function TeamManager({
               onChange={(v) => setForm({ ...form, displayOrder: Number(v) || 0 })}
             />
             <A4Select
-              label="Status"
+              label="Workflow Status"
               value={form.status}
               onChange={(v) => setForm({ ...form, status: v })}
               options={[
                 { value: "draft", label: "Draft" },
+                { value: "pending_review", label: "Pending Review" },
+                { value: "approved", label: "Approved" },
                 { value: "published", label: "Published" },
+                { value: "unpublished", label: "Unpublished" },
+                { value: "archived", label: "Archived" },
               ]}
             />
           </A4FieldGrid>
@@ -1988,33 +2054,68 @@ export function TeamManager({
             <p className="eyebrow text-[#0284c7]">
               {role === "coordinator" ? "Programme Coordinators" : "Programme Mentors"}
             </p>
-            <h3>{rows.length} record(s)</h3>
+            <h3>{filteredRows.length} matching record(s)</h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name, org, district…"
+                className="rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
+            >
+              <option value="all">All Statuses</option>
+              <option value="published">Published</option>
+              <option value="approved">Approved</option>
+              <option value="pending_review">Pending Review</option>
+              <option value="draft">Draft</option>
+              <option value="unpublished">Unpublished</option>
+              <option value="archived">Archived</option>
+            </select>
           </div>
         </div>
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Name</th>
+                <th>Name &amp; Position</th>
                 <th>Organization</th>
+                <th>Portal Access</th>
                 <th>Status</th>
                 <th>Visible</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {rows.length ? (
-                rows.map((row: any) => (
+              {filteredRows.length ? (
+                filteredRows.map((row: any) => (
                   <tr key={row.id}>
                     <td>
                       <strong>{row.fullName}</strong>
-                      <span>{row.email || row.phone || row.organization}</span>
+                      <span>{[row.position, row.district, row.email].filter(Boolean).join(" · ") || row.organization}</span>
                     </td>
-                    <td>{row.organization}</td>
+                    <td>
+                      <strong>{row.organization}</strong>
+                      <span>{row.schoolName || "Programme-wide"}</span>
+                    </td>
+                    <td>
+                      <span className={`admin-status ${row.userId ? "admin-status-info" : "admin-status-draft"}`}>
+                        {row.userId ? `${row.accountRole || "linked"} (${row.accountStatus || "active"})` : "Profile only"}
+                      </span>
+                    </td>
                     <td>
                       <span
                         className={`admin-status ${
-                          row.status === "published" ? "admin-status-published" : "admin-status-draft"
+                          row.status === "published" || row.status === "approved"
+                            ? "admin-status-published"
+                            : "admin-status-draft"
                         }`}
                       >
                         {row.status}
@@ -2026,7 +2127,61 @@ export function TeamManager({
                       </span>
                     </td>
                     <td className="admin-row-actions">
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex flex-wrap justify-end gap-1">
+                        <button
+                          type="button"
+                          className="admin-table-action"
+                          title="Preview public card"
+                          onClick={() =>
+                            setPreviewItem({
+                              kind: "profile",
+                              title: row.fullName,
+                              subtitle: [row.position, row.organization].filter(Boolean).join(" · "),
+                              badge: role === "coordinator" ? "Coordinator of PTRP" : "Program Mentor",
+                              status: row.status,
+                              imageUrl: row.photoUrl,
+                              summary: row.bio,
+                              body: row.responsibilities || row.achievements,
+                              email: row.email,
+                              phone: row.phone,
+                              location: row.district,
+                              meta: [
+                                { label: "School", value: row.schoolName },
+                                { label: "Expertise", value: row.expertise },
+                                { label: "Period", value: row.appointmentPeriod },
+                              ],
+                            })
+                          }
+                        >
+                          <Eye className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-table-action"
+                          title="Manage Portal Login Access"
+                          onClick={() =>
+                            setLinkTarget({
+                              entityType: role === "coordinator" ? "coordinators" : "mentors",
+                              entityId: row.id,
+                              fullName: row.fullName,
+                              email: row.email,
+                              userId: row.userId,
+                              accountEmail: row.accountEmail,
+                              accountRole: row.accountRole,
+                              accountStatus: row.accountStatus,
+                            })
+                          }
+                        >
+                          <KeyRound className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-table-action"
+                          title={row.status === "published" ? "Unpublish" : "Publish"}
+                          onClick={() => toggleStatus(row, row.status === "published" ? "unpublished" : "published")}
+                        >
+                          {row.status === "published" ? <EyeOff className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
+                        </button>
                         <button
                           type="button"
                           className="admin-table-action"
@@ -2034,12 +2189,18 @@ export function TeamManager({
                             setForm({
                               id: row.id,
                               fullName: row.fullName,
+                              position: row.position ?? "",
                               organization: row.organization,
+                              district: row.district ?? "",
+                              schoolName: row.schoolName ?? "",
                               email: row.email ?? "",
                               phone: row.phone ?? "",
                               photoUrl: row.photoUrl ?? "",
                               bio: row.bio ?? "",
                               responsibilities: row.responsibilities ?? "",
+                              expertise: row.expertise ?? "",
+                              achievements: row.achievements ?? "",
+                              appointmentPeriod: row.appointmentPeriod ?? "",
                               displayOrder: Number(row.displayOrder) || 0,
                               isVisible: Boolean(Number(row.isVisible)),
                               status: row.status,
@@ -2061,8 +2222,8 @@ export function TeamManager({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="admin-empty">
-                    No {role} records yet.
+                  <td colSpan={6} className="admin-empty">
+                    No {role} records match this filter.
                   </td>
                 </tr>
               )}

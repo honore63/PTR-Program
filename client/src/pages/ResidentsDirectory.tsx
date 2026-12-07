@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 import { GlassPanel } from "@/components/ptrp/DesignSystem";
+import { HoverPreviewImage } from "@/components/ptrp/HoverPreviewImage";
 import { PageHero } from "@/components/ptrp/PageHero";
 import { PublicImage } from "@/components/ptrp/PublicImage";
 import { SectionHeading } from "@/components/ptrp/SectionHeading";
@@ -30,8 +31,11 @@ import {
 export default function ResidentsDirectory() {
   const [query, setQuery] = useState("");
   const [schoolFilter, setSchoolFilter] = useState("All schools");
+  const [districtFilter, setDistrictFilter] = useState("All districts");
+  const [cohortFilter, setCohortFilter] = useState("All cohorts");
   const [practiceFilter, setPracticeFilter] = useState("All practices");
   const [sortBy, setSortBy] = useState("featured");
+  const [visibleCount, setVisibleCount] = useState(12);
 
   const { data: teacherResponse, isLoading, error, refetch } = useApiQuery<ResidentTeacher[]>(
     ["api", "resident-teachers", "list"],
@@ -50,6 +54,14 @@ export default function ResidentsDirectory() {
     () => ["All schools", ...Array.from(new Set(teachers.map((t) => t.modelSchool).filter(Boolean))).sort()],
     [teachers],
   );
+  const allDistricts = useMemo(
+    () => ["All districts", ...Array.from(new Set(teachers.map((t: any) => t.district).filter(Boolean))).sort()],
+    [teachers],
+  );
+  const allCohorts = useMemo(
+    () => ["All cohorts", ...Array.from(new Set(teachers.map((t: any) => t.cohort).filter(Boolean))).sort()],
+    [teachers],
+  );
 
   const allPractices = useMemo(
     () => ["All practices", ...Array.from(new Set(teachers.map((t) => t.bestPractice).filter(Boolean))).sort()],
@@ -61,10 +73,12 @@ export default function ResidentsDirectory() {
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       result = result.filter((t) =>
-        `${t.fullName} ${t.modelSchool} ${t.bestPractice} ${t.position}`.toLowerCase().includes(q),
+        `${t.fullName} ${t.modelSchool} ${(t as any).district || ""} ${t.bestPractice} ${t.position} ${t.subjects || ""}`.toLowerCase().includes(q),
       );
     }
     if (schoolFilter !== "All schools") result = result.filter((t) => t.modelSchool === schoolFilter);
+    if (districtFilter !== "All districts") result = result.filter((t: any) => t.district === districtFilter);
+    if (cohortFilter !== "All cohorts") result = result.filter((t: any) => t.cohort === cohortFilter);
     if (practiceFilter !== "All practices") result = result.filter((t) => t.bestPractice === practiceFilter);
     if (sortBy === "name") result.sort((a, b) => a.fullName.localeCompare(b.fullName));
     else if (sortBy === "school") result.sort((a, b) => (a.modelSchool || "").localeCompare(b.modelSchool || ""));
@@ -73,7 +87,7 @@ export default function ResidentsDirectory() {
         (a, b) => (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || (a.displayOrder || 0) - (b.displayOrder || 0),
       );
     return result;
-  }, [teachers, query, schoolFilter, practiceFilter, sortBy]);
+  }, [teachers, query, schoolFilter, districtFilter, cohortFilter, practiceFilter, sortBy]);
 
   const featured = filtered.filter((t) => t.isFeatured);
   const regular = filtered.filter((t) => !t.isFeatured);
@@ -213,6 +227,26 @@ export default function ResidentsDirectory() {
                 <option value="school">School (A–Z)</option>
               </select>
             </label>
+            {allDistricts.length > 1 && (
+              <select
+                value={districtFilter}
+                onChange={(e) => setDistrictFilter(e.target.value)}
+                aria-label="Filter by district"
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0b2347] outline-none focus:border-[#0098d9]"
+              >
+                {allDistricts.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            )}
+            {allCohorts.length > 1 && (
+              <select
+                value={cohortFilter}
+                onChange={(e) => setCohortFilter(e.target.value)}
+                aria-label="Filter by cohort"
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-[#0b2347] outline-none focus:border-[#0098d9]"
+              >
+                {allCohorts.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
           </GlassPanel>
 
           {directoryError && (
@@ -256,7 +290,7 @@ export default function ResidentsDirectory() {
             </div>
             <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {regular.length > 0 ? (
-                regular.map((teacher) => <TeacherCard key={teacher.id} teacher={teacher} />)
+                regular.slice(0, visibleCount).map((teacher) => <TeacherCard key={teacher.id} teacher={teacher} />)
               ) : filtered.length === 0 ? (
                 <div className="sm:col-span-3 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
                   <UserRound className="mx-auto size-10 text-[#0284c7]" />
@@ -266,6 +300,8 @@ export default function ResidentsDirectory() {
                     onClick={() => {
                       setQuery("");
                       setSchoolFilter("All schools");
+                      setDistrictFilter("All districts");
+                      setCohortFilter("All cohorts");
                       setPracticeFilter("All practices");
                       setSortBy("featured");
                     }}
@@ -276,6 +312,13 @@ export default function ResidentsDirectory() {
                 </div>
               ) : null}
             </div>
+            {regular.length > visibleCount && (
+              <div className="mt-8 flex justify-center">
+                <button type="button" onClick={() => setVisibleCount((c) => c + 12)} className="button-primary text-xs">
+                  Load More Resident Teachers ({regular.length - visibleCount} remaining)
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </section>
@@ -291,22 +334,23 @@ function TeacherCard({ teacher }: { teacher: ResidentTeacher }) {
   const detailHref = `/resident-teacher/${teacher.id === 0 ? featuredHonoreProfileSlug : teacher.id}`;
 
   return (
-    <article className="surface-card glass-card-hover group flex h-full flex-col overflow-hidden p-6">
-      <div className="relative mb-5 flex h-[300px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-gradient-to-b from-[#eef5fa] to-[#f8fbfe]">
+    <article className="surface-card glass-card-hover group flex h-full flex-col overflow-visible p-6">
+      <div className="relative mb-5">
         {photoUrl ? (
-          <PublicImage
+          <HoverPreviewImage
             src={photoUrl}
             alt={`${teacher.fullName} portrait`}
-            className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
+            aspectClassName="aspect-[4/3]"
+            objectPosition="center 20%"
             loading="lazy"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-[#0284c7]">
+          <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl border border-slate-100 bg-gradient-to-b from-[#eef5fa] to-[#f8fbfe] text-[#0284c7]">
             <UserRound className="size-12" strokeWidth={1.4} />
           </div>
         )}
         {teacher.isFeatured && (
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#0b2347]/85 px-2.5 py-1 text-[0.6rem] font-extrabold uppercase tracking-wider text-[#7dd3fc] backdrop-blur-md">
+          <span className="pointer-events-none absolute left-3 top-3 z-20 inline-flex items-center gap-1 rounded-full bg-[#0b2347]/85 px-2.5 py-1 text-[0.6rem] font-extrabold uppercase tracking-wider text-[#7dd3fc] backdrop-blur-md">
             <Sparkles className="size-3" /> Featured
           </span>
         )}

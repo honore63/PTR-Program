@@ -20,6 +20,7 @@ export default function GalleryPage() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [apiPhotos, setApiPhotos] = useState<GalleryPhoto[] | null>(null);
   const { data: socialGalleryRows } = useApiQuery<any[]>(queryKeys.socialPosts, "social/posts?section=gallery&limit=100");
+  const { data: apiAlbumRows = [] } = useApiQuery<any[]>(queryKeys.publicGalleryAlbums, "gallery-albums");
   const { data: settingsData } = useApiQuery<Record<string, string>>(queryKeys.publicSettings, "settings");
   const pageSize = Math.max(8, Number(settingsData?.galleryPerPage || 12) || 12);
   const [visiblePhotoCount, setVisiblePhotoCount] = useState(12);
@@ -27,6 +28,22 @@ export default function GalleryPage() {
   useEffect(() => {
     setVisiblePhotoCount(pageSize);
   }, [pageSize]);
+
+  const effectiveAlbums: Album[] = useMemo(() => {
+    if (!Array.isArray(apiAlbumRows) || apiAlbumRows.length === 0) return galleryAlbums;
+    return apiAlbumRows.map((a, idx) => ({
+      title: String(a.title),
+      category: String(a.category || "Community Engagement"),
+      location: String(a.location || "Rwanda"),
+      date: String(a.eventDate || "2023 – 2024"),
+      body: String(a.description || ""),
+      image: String(a.coverImageUrl || "/gallery/gallery-01.jpg"),
+      albumPhotos: galleryAlbums[idx]?.albumPhotos ?? [],
+      videoUrl: a.videoUrl || undefined,
+      credit: String(a.credit || "PTRP Archive"),
+      gradient: galleryAlbums[idx]?.gradient ?? "from-[#0d2b55] via-[#1e5aa3] to-[#7bc2a3]",
+    }));
+  }, [apiAlbumRows]);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,12 +80,12 @@ export default function GalleryPage() {
   }, [apiPhotos, socialGalleryRows]);
 
   const albumCategories = useMemo(
-    () => ["All", ...Array.from(new Set(galleryAlbums.map((a) => a.category)))],
-    [],
+    () => ["All", ...Array.from(new Set(effectiveAlbums.map((a) => a.category)))],
+    [effectiveAlbums],
   );
   const visibleAlbums = useMemo(
-    () => galleryAlbums.filter((a) => albumCategory === "All" || a.category === albumCategory),
-    [albumCategory],
+    () => effectiveAlbums.filter((a) => albumCategory === "All" || a.category === albumCategory),
+    [effectiveAlbums, albumCategory],
   );
 
   useEffect(() => {

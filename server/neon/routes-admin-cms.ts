@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { query, queryOne } from "./db";
+import { query, queryOne } from "./db.js";
 import {
   ALLOWED_BANNER_SLUGS,
   ApiError,
@@ -21,7 +21,7 @@ import {
   requireAdmin,
   requireEditor,
   saveBase64Blob,
-} from "./helpers";
+} from "./helpers.js";
 
 const adminOnly = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   await requireAdmin(req);

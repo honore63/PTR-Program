@@ -1,6 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { ensureNeonSchema, getPool, query, queryOne, withTransaction } from "./db";
+import { ensureNeonSchema, getPool, query, queryOne, withTransaction } from "./db.js";
 
 async function provisionSuperAdmin(): Promise<number> {
   const email = (process.env.PTRP_INITIAL_ADMIN_EMAIL ?? "").trim().toLowerCase();

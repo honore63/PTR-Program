@@ -1,10 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from "express";
-import { ensureNeonSchema } from "./db";
-import { ApiError } from "./helpers";
-import { createAdminCmsRouter } from "./routes-admin-cms";
-import { createAdminResidentsRouter } from "./routes-admin-residents";
-import { createPublicRouter, serveUploadedBlob } from "./routes-public";
-import { createResidentPortalRouter } from "./routes-resident";
+import { ensureNeonSchema } from "./db.js";
+import { ApiError } from "./helpers.js";
+import { createAdminCmsRouter } from "./routes-admin-cms.js";
+import { createAdminResidentsRouter } from "./routes-admin-residents.js";
+import { createPublicRouter, serveUploadedBlob } from "./routes-public.js";
+import { createResidentPortalRouter } from "./routes-resident.js";
 
 const jsonParser = express.json({ limit: "16mb" });
 

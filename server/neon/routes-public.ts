@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { Router, type Request, type Response } from "express";
-import { query, queryOne } from "./db";
+import { query, queryOne } from "./db.js";
 import {
   ApiError,
   asyncHandler,
@@ -29,7 +29,7 @@ import {
   setSessionCookie,
   signSessionToken,
   userPortalSummary,
-} from "./helpers";
+} from "./helpers.js";
 
 const PUBLIC_NAV_FALLBACK = [
   { id: 1, label: "Home", href: "/", parentId: null, sortOrder: 1 },

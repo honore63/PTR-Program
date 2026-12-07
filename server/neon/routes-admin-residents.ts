@@ -3,7 +3,7 @@ import dns from "dns/promises";
 import net from "net";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { PoolClient } from "pg";
-import { query, queryOne, withTransaction } from "./db";
+import { query, queryOne, withTransaction } from "./db.js";
 import {
   ApiError,
   asyncHandler,
@@ -19,7 +19,7 @@ import {
   queryLimit,
   requireAdmin,
   requireEditor,
-} from "./helpers";
+} from "./helpers.js";
 
 const adminOnly = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   await requireAdmin(req);

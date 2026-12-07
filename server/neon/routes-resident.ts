@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { query, queryOne } from "./db";
+import { query, queryOne } from "./db.js";
 import {
   ApiError,
   asyncHandler,
@@ -11,7 +11,7 @@ import {
   requireApprovedResident,
   saveBase64Blob,
   userPortalSummary,
-} from "./helpers";
+} from "./helpers.js";
 
 function enrichResidentPrivate(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {

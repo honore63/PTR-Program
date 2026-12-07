@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import type { NextFunction, Request, Response } from "express";
 import { jwtVerify, SignJWT } from "jose";
 import type { PoolClient } from "pg";
-import { query, queryOne, withTransaction } from "./db";
+import { query, queryOne, withTransaction } from "./db.js";
 
 export class ApiError extends Error {
   constructor(
